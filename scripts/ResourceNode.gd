@@ -1,18 +1,18 @@
 extends Node2D
 
-## Limited-time resource node spawned during combat.
+## Limited-time 2.5D resource node spawned during combat.
 ## Disappears if its lifetime expires or when the combat round ends.
 
 signal collected(res_type: String, amount: int)
 signal expired
 
-var res_type: String = "wood" # "wood" or "ore"
+var res_type: String = "wood"
 var amount: int = 18
-var lifetime: float = 14.0
-var max_lifetime: float = 14.0
+var lifetime: float = 15.0
+var max_lifetime: float = 15.0
 var gather_progress: float = 0.0
-const GATHER_TIME: float = 0.55
-const PICKUP_RADIUS: float = 44.0
+const GATHER_TIME: float = 0.50
+const PICKUP_RADIUS: float = 46.0
 
 var sprite: Sprite2D
 var starter_ref: Node2D = null
@@ -26,10 +26,11 @@ func setup(p_type: String, p_amount: int, p_lifetime: float, p_starter: Node2D) 
 
 func _ready() -> void:
 	sprite = Sprite2D.new()
-	var tex_path := "res://assets/sprites/res_wood.png" if res_type == "wood" else "res://assets/sprites/res_ore.png"
+	var tex_path := "res://assets/sprites_25d/res_wood.png" if res_type == "wood" else "res://assets/sprites_25d/res_ore.png"
 	if ResourceLoader.exists(tex_path):
 		sprite.texture = load(tex_path)
-	sprite.scale = Vector2(0.75, 0.75)
+	sprite.scale = Vector2(0.50, 0.50)
+	sprite.position = Vector2(0, -10)
 	add_child(sprite)
 
 func _process(delta: float) -> void:
@@ -55,17 +56,14 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	if sprite == null or sprite.texture == null:
-		var col := Color(0.65, 0.42, 0.18) if res_type == "wood" else Color(0.35, 0.72, 0.95)
-		draw_circle(Vector2.ZERO, 15.0, col)
-
-	# Remaining lifetime ring
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+	draw_circle(Vector2.ZERO, 18.0, Color(0.05, 0.04, 0.03, 0.32))
 	var life_ratio: float = clampf(lifetime / max_lifetime, 0.0, 1.0)
-	var ring_col := Color(0.95, 0.82, 0.25, 0.9) if life_ratio > 0.3 else Color(1.0, 0.25, 0.25, 0.95)
-	draw_arc(Vector2.ZERO, 24.0, -PI * 0.5, -PI * 0.5 + TAU * life_ratio, 24, ring_col, 2.5)
+	var ring_col := Color(0.98, 0.84, 0.28, 0.92) if life_ratio > 0.3 else Color(1.0, 0.25, 0.25, 0.95)
+	draw_arc(Vector2.ZERO, 24.0, -PI * 0.5, -PI * 0.5 + TAU * life_ratio, 24, ring_col, 3.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# Gather progress bar
 	if gather_progress > 0.0:
 		var gp: float = clampf(gather_progress / GATHER_TIME, 0.0, 1.0)
-		draw_rect(Rect2(-20.0, -30.0, 40.0, 5.0), Color(0, 0, 0, 0.8))
-		draw_rect(Rect2(-20.0, -30.0, 40.0 * gp, 5.0), Color(0.3, 1.0, 0.6))
+		draw_rect(Rect2(-20.0, -34.0, 40.0, 5.0), Color(0, 0, 0, 0.8))
+		draw_rect(Rect2(-20.0, -34.0, 40.0 * gp, 5.0), Color(0.3, 1.0, 0.6))

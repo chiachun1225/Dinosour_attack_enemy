@@ -1,7 +1,6 @@
 extends Node2D
 
-## Fixed defensive weapon placed on a grid cell.
-## Types: crossbow (single rapid), catapult (AoE splash), barricade (blocks & thorns), totem (heal & haste).
+## Fixed 2.5D defensive weapon placed on an isometric grid cell.
 
 signal destroyed(cell: Vector2i)
 
@@ -10,7 +9,7 @@ var cell: Vector2i = Vector2i.ZERO
 var max_hp: float = 220.0
 var hp: float = 220.0
 var damage: float = 22.0
-var attack_range: float = 240.0
+var attack_range: float = 230.0
 var cooldown: float = 0.65
 var aoe_radius: float = 0.0
 var cd_timer: float = 0.0
@@ -36,7 +35,8 @@ func _ready() -> void:
 	sprite = Sprite2D.new()
 	if ResourceLoader.exists(data["sprite_path"]):
 		sprite.texture = load(data["sprite_path"])
-	sprite.scale = Vector2(0.8, 0.8)
+	sprite.scale = Vector2(0.46, 0.46)
+	sprite.position = Vector2(0, -16)
 	add_child(sprite)
 
 func _process(delta: float) -> void:
@@ -54,6 +54,8 @@ func _process(delta: float) -> void:
 		var target = main_ref.find_nearest_enemy(position, attack_range)
 		if target != null:
 			cd_timer = cooldown
+			if sprite:
+				sprite.flip_h = target.position.x < position.x
 			target.take_damage(damage)
 			main_ref.spawn_fx(target.position, Color(1.0, 0.9, 0.45), 16.0)
 	elif tower_id == "catapult":
@@ -97,9 +99,13 @@ func apply_shield(duration: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+	draw_circle(Vector2.ZERO, 22.0, Color(0.05, 0.04, 0.03, 0.35))
 	if shield_timer > 0.0:
-		draw_arc(Vector2.ZERO, 26.0, 0.0, TAU, 20, Color(0.35, 0.8, 1.0, 0.85), 2.5)
+		draw_arc(Vector2.ZERO, 26.0, 0.0, TAU, 20, Color(0.35, 0.8, 1.0, 0.85), 3.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 	var bar_w: float = 40.0
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
-	draw_rect(Rect2(-bar_w * 0.5, -28.0, bar_w, 4.0), Color(0.1, 0.1, 0.1, 0.85))
-	draw_rect(Rect2(-bar_w * 0.5, -28.0, bar_w * ratio, 4.0), Color(0.35, 0.78, 1.0))
+	draw_rect(Rect2(-bar_w * 0.5, -46.0, bar_w, 4.5), Color(0.1, 0.1, 0.1, 0.85))
+	draw_rect(Rect2(-bar_w * 0.5, -46.0, bar_w * ratio, 4.5), Color(0.35, 0.78, 1.0))

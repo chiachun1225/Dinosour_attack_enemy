@@ -1,18 +1,18 @@
 extends Node2D
 
-## Player-controlled starter dinosaur (Velociraptor): WASD movement, Spacebar Dash,
-## automatic melee bite on nearby enemies, and resource gathering.
+## Player-controlled starter dinosaur (Velociraptor) in 2.5D isometric space:
+## WASD movement, Spacebar Dash, automatic melee bite, and resource gathering.
 
 signal hp_changed(hp: float, max_hp: float)
 signal rest_state_changed(is_resting: bool, remaining: float)
 signal dash_cd_changed(remaining: float, max_cd: float)
 
 var dino_id: String = "velociraptor"
-var max_hp: float = 180.0
-var hp: float = 180.0
-var base_speed: float = 235.0
+var max_hp: float = 190.0
+var hp: float = 190.0
+var base_speed: float = 230.0
 var attack_damage: float = 18.0
-var attack_range: float = 62.0
+var attack_range: float = 58.0
 var attack_cd: float = 0.65
 var attack_timer: float = 0.0
 
@@ -26,10 +26,6 @@ var rest_timer: float = 0.0
 const REST_DURATION: float = 5.0
 
 var sprite: Sprite2D
-var arena_bounds: Rect2 = Rect2(
-	GameData.ARENA_ORIGIN,
-	Vector2(GameData.GRID_COLS * GameData.CELL_SIZE, GameData.GRID_ROWS * GameData.CELL_SIZE)
-)
 var main_ref: Node = null
 
 func _ready() -> void:
@@ -45,12 +41,13 @@ func _ready() -> void:
 	sprite = Sprite2D.new()
 	if ResourceLoader.exists(data["sprite_path"]):
 		sprite.texture = load(data["sprite_path"])
-	sprite.scale = Vector2(0.85, 0.85)
+	sprite.scale = Vector2(0.46, 0.46)
+	sprite.position = Vector2(0, -16)
 	add_child(sprite)
 	emit_signal("hp_changed", hp, max_hp)
 
 func reset_for_prep(home_pos: Vector2) -> void:
-	position = home_pos + Vector2(0, 48)
+	position = home_pos + Vector2(0, 26)
 	hp = max_hp
 	is_resting = false
 	rest_timer = 0.0
@@ -82,7 +79,6 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
-	# Movement input
 	var move_vec: Vector2 = Vector2.ZERO
 	if Input.is_action_pressed("move_up"):
 		move_vec.y -= 1.0
@@ -106,17 +102,18 @@ func _process(delta: float) -> void:
 		if main_ref.has_method("spawn_fx"):
 			main_ref.spawn_fx(position, Color(0.3, 1.0, 0.8), 36.0)
 
-	var current_speed: float = base_speed
 	if dash_active_timer > 0.0:
 		dash_active_timer -= delta
-		position += dash_dir * (base_speed * 2.55) * delta
+		position += dash_dir * (base_speed * 2.45) * delta
 	else:
-		position += move_vec * current_speed * delta
+		position += move_vec * base_speed * delta
 
-	position.x = clampf(position.x, arena_bounds.position.x + 20.0, arena_bounds.end.x - 20.0)
-	position.y = clampf(position.y, arena_bounds.position.y + 20.0, arena_bounds.end.y - 20.0)
+	# Clamp inside the 2.5D isometric diamond arena
+	var iso_p: Vector2 = GameData.screen_to_iso(position)
+	iso_p.x = clampf(iso_p.x, 0.1, float(GameData.GRID_SIZE - 1) - 0.1)
+	iso_p.y = clampf(iso_p.y, 0.1, float(GameData.GRID_SIZE - 1) - 0.1)
+	position = GameData.iso_to_screen(iso_p)
 
-	# Auto melee bite nearby enemies
 	attack_timer = maxf(0.0, attack_timer - delta)
 	if attack_timer <= 0.0:
 		var target = main_ref.find_nearest_enemy(position, attack_range)
@@ -139,7 +136,7 @@ func take_damage(amount: float, _attacker: Node = null) -> void:
 	if hp <= 0.0:
 		is_resting = true
 		rest_timer = REST_DURATION
-		position = GameData.cell_to_world(GameData.CORE_CELL) + Vector2(0, 48)
+		position = GameData.cell_to_world(GameData.CORE_CELL) + Vector2(0, 26)
 		modulate = Color(0.6, 0.6, 0.6, 0.55)
 		emit_signal("rest_state_changed", true, rest_timer)
 	queue_redraw()
@@ -152,13 +149,14 @@ func heal(amount: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	if sprite == null or sprite.texture == null:
-		draw_circle(Vector2.ZERO, 18.0, Color(0.25, 0.85, 0.65))
-	# Selection / Player indicator ring
-	var ring_color := Color(0.2, 1.0, 0.75, 0.85) if not is_resting else Color(0.8, 0.3, 0.3, 0.7)
-	draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 24, ring_color, 2.5)
-	# HP bar
-	var bar_w: float = 40.0
+	# 2.5D soft ground shadow & player ring
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+	draw_circle(Vector2.ZERO, 20.0, Color(0.05, 0.04, 0.03, 0.35))
+	var ring_color := Color(0.25, 0.98, 0.72, 0.9) if not is_resting else Color(0.9, 0.3, 0.3, 0.75)
+	draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 24, ring_color, 3.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	var bar_w: float = 42.0
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
-	draw_rect(Rect2(-bar_w * 0.5, -32.0, bar_w, 5.0), Color(0.1, 0.1, 0.1, 0.8))
-	draw_rect(Rect2(-bar_w * 0.5, -32.0, bar_w * ratio, 5.0), Color(0.2, 0.95, 0.55))
+	draw_rect(Rect2(-bar_w * 0.5, -46.0, bar_w, 5.0), Color(0.1, 0.1, 0.1, 0.8))
+	draw_rect(Rect2(-bar_w * 0.5, -46.0, bar_w * ratio, 5.0), Color(0.25, 0.95, 0.55))

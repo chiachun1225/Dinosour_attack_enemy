@@ -1,14 +1,13 @@
 extends Node2D
 
-## Recruited Boss Dinosaur stationed on a grid cell during Prep phase.
-## Auto-attacks enemies and casts its unique passive trait & active skill in combat.
+## Recruited Boss Dinosaur stationed on a 2.5D isometric grid cell during Prep phase.
 
-var dino_id: String = "dilophosaurus"
+var dino_id: String = "pachycephalosaurus"
 var cell: Vector2i = Vector2i.ZERO
-var max_hp: float = 220.0
-var hp: float = 220.0
-var attack_damage: float = 20.0
-var attack_range: float = 180.0
+var max_hp: float = 260.0
+var hp: float = 260.0
+var attack_damage: float = 22.0
+var attack_range: float = 140.0
 var attack_cd: float = 1.0
 var attack_timer: float = 0.0
 var skill_cd: float = 6.0
@@ -37,7 +36,8 @@ func _ready() -> void:
 	sprite = Sprite2D.new()
 	if ResourceLoader.exists(data["sprite_path"]):
 		sprite.texture = load(data["sprite_path"])
-	sprite.scale = Vector2(0.88, 0.88)
+	sprite.scale = Vector2(0.48, 0.48)
+	sprite.position = Vector2(0, -16)
 	add_child(sprite)
 
 func revive_for_prep() -> void:
@@ -56,7 +56,6 @@ func _process(delta: float) -> void:
 
 	var haste: float = main_ref.get_ally_haste_mult(position)
 	var dmg_mult: float = 1.0
-	# Spinosaurus passive: berserk under 50% HP
 	if dino_id == "spinosaurus" and hp < max_hp * 0.5:
 		haste *= 1.35
 		dmg_mult = 1.35
@@ -75,14 +74,11 @@ func _process(delta: float) -> void:
 			if sprite:
 				sprite.flip_h = target.position.x < position.x
 			var dealt: float = attack_damage * dmg_mult
-			# Carnotaurus passive: +40% execute damage below 40% HP
-			if dino_id == "carnotaurus" and target.hp < target.max_hp * 0.4:
-				dealt *= 1.4
+			if dino_id == "spinosaurus" and target.hp < target.max_hp * 0.4:
+				dealt *= 1.25
 			target.take_damage(dealt)
-			# Dilophosaurus passive: poison
-			if dino_id == "dilophosaurus":
-				target.apply_poison(8.0, 3.0)
-			# Pachycephalosaurus passive: knockback
+			if dino_id == "therizinosaurus":
+				target.apply_poison(9.0, 3.0)
 			elif dino_id == "pachycephalosaurus":
 				target.apply_knockback(position, 24.0)
 			main_ref.spawn_fx(target.position, GameData.DINOS[dino_id]["color"], 20.0)
@@ -92,25 +88,30 @@ func _process(delta: float) -> void:
 func _try_cast_skill(dmg_mult: float) -> bool:
 	var target = main_ref.find_nearest_enemy(position, maxf(attack_range, 160.0))
 	match dino_id:
-		"dilophosaurus":
-			if target == null: return false
-			for e in main_ref.get_enemies_in_radius(target.position, 85.0):
-				e.take_damage(attack_damage * 1.4 * dmg_mult)
-				e.apply_poison(12.0, 3.5)
-				e.apply_slow(2.5)
-			main_ref.spawn_fx(target.position, Color(0.7, 0.25, 0.9), 85.0, true)
-			return true
 		"pachycephalosaurus":
 			if target == null: return false
 			for e in main_ref.get_enemies_in_radius(target.position, 75.0):
 				e.take_damage(attack_damage * 1.8 * dmg_mult)
 				e.apply_stun(1.5)
-				e.apply_knockback(position, 36.0)
+				e.apply_knockback(position, 34.0)
 			main_ref.spawn_fx(target.position, Color(1.0, 0.65, 0.2), 75.0, true)
+			return true
+		"maiasaura":
+			main_ref.heal_allies_in_radius(position, 190.0, 32.0)
+			main_ref.heal_core(12.0)
+			main_ref.spawn_fx(position, Color(0.95, 0.78, 0.42), 140.0, true)
+			return true
+		"therizinosaurus":
+			if target == null: return false
+			for e in main_ref.get_enemies_in_radius(target.position, 85.0):
+				e.take_damage(attack_damage * 1.6 * dmg_mult)
+				e.apply_poison(12.0, 3.5)
+				e.apply_slow(2.2)
+			main_ref.spawn_fx(target.position, Color(0.85, 0.75, 0.25), 85.0, true)
 			return true
 		"triceratops":
 			main_ref.shield_allies_in_radius(position, 175.0, 4.0)
-			main_ref.spawn_fx(position, Color(0.35, 0.7, 1.0), 140.0, true)
+			main_ref.spawn_fx(position, Color(0.35, 0.75, 0.95), 140.0, true)
 			return true
 		"stegosaurus":
 			var near: Array = main_ref.get_enemies_in_radius(position, 105.0)
@@ -123,7 +124,7 @@ func _try_cast_skill(dmg_mult: float) -> bool:
 			if target == null: return false
 			for e in main_ref.get_enemies_in_radius(target.position, 90.0):
 				e.take_damage(attack_damage * 2.2 * dmg_mult)
-			main_ref.spawn_fx(target.position, Color(1.0, 0.35, 0.35), 90.0, true)
+			main_ref.spawn_fx(target.position, Color(0.8, 0.5, 0.95), 90.0, true)
 			return true
 		"ankylosaurus":
 			var near: Array = main_ref.get_enemies_in_radius(position, 125.0)
@@ -133,29 +134,23 @@ func _try_cast_skill(dmg_mult: float) -> bool:
 				e.apply_stun(2.0)
 			main_ref.spawn_fx(position, Color(0.85, 0.68, 0.35), 125.0, true)
 			return true
+		"parasaurolophus":
+			main_ref.heal_allies_in_radius(position, 220.0, 45.0)
+			main_ref.heal_core(18.0)
+			main_ref.spawn_fx(position, Color(0.4, 1.0, 0.7), 160.0, true)
+			return true
 		"spinosaurus":
 			if target == null: return false
 			for e in main_ref.get_enemies_in_radius(target.position, 95.0):
 				e.take_damage(attack_damage * 2.3 * dmg_mult)
 			main_ref.spawn_fx(target.position, Color(0.2, 0.85, 0.95), 95.0, true)
 			return true
-		"parasaurolophus":
-			main_ref.heal_allies_in_radius(position, 220.0, 45.0)
-			main_ref.heal_core(18.0)
-			main_ref.spawn_fx(position, Color(0.4, 1.0, 0.7), 160.0, true)
-			return true
-		"carnotaurus":
-			if target == null: return false
-			for e in main_ref.get_enemies_in_radius(target.position, 105.0):
-				e.take_damage(attack_damage * 2.2 * dmg_mult)
-			main_ref.spawn_fx(target.position, Color(1.0, 0.25, 0.2), 105.0, true)
-			return true
 		"tyrannosaurus":
 			if target == null: return false
 			for e in main_ref.get_enemies_in_radius(target.position, 130.0):
 				e.take_damage(attack_damage * 2.6 * dmg_mult)
 				e.apply_stun(1.2)
-			main_ref.spawn_fx(target.position, Color(0.95, 0.15, 0.15), 130.0, true)
+			main_ref.spawn_fx(target.position, Color(0.95, 0.25, 0.2), 130.0, true)
 			return true
 	return false
 
@@ -171,7 +166,6 @@ func take_damage(amount: float, attacker: Node = null) -> void:
 		mult *= 0.65
 
 	hp = maxf(0.0, hp - amount * mult)
-	# Stegosaurus passive: reflect 25% damage
 	if dino_id == "stegosaurus" and attacker != null and is_instance_valid(attacker) and attacker.has_method("take_damage"):
 		attacker.take_damage(amount * 0.25)
 
@@ -193,9 +187,13 @@ func apply_shield(duration: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+	draw_circle(Vector2.ZERO, 20.0, Color(0.05, 0.04, 0.03, 0.35))
 	if shield_timer > 0.0:
-		draw_arc(Vector2.ZERO, 26.0, 0.0, TAU, 20, Color(0.35, 0.85, 1.0, 0.85), 2.5)
+		draw_arc(Vector2.ZERO, 25.0, 0.0, TAU, 20, Color(0.35, 0.85, 1.0, 0.85), 3.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 	var bar_w: float = 42.0
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
-	draw_rect(Rect2(-bar_w * 0.5, -30.0, bar_w, 4.5), Color(0.1, 0.1, 0.1, 0.85))
-	draw_rect(Rect2(-bar_w * 0.5, -30.0, bar_w * ratio, 4.5), Color(0.35, 0.95, 0.45))
+	draw_rect(Rect2(-bar_w * 0.5, -46.0, bar_w, 4.5), Color(0.1, 0.1, 0.1, 0.85))
+	draw_rect(Rect2(-bar_w * 0.5, -46.0, bar_w * ratio, 4.5), Color(0.35, 0.95, 0.45))

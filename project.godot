@@ -26,6 +26,11 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[gui]
+
+theme/custom="res://assets/theme/storybook_theme.tres"
+theme/custom_font="res://assets/fonts/NotoSansTC-VF.ttf"
+
 [input]
 
 move_up={
@@ -60,6 +65,6 @@ dash={
 
 [rendering]
 
-textures/canvas_textures/default_texture_filter=0
+textures/canvas_textures/default_texture_filter=1
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

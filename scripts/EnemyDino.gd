@@ -1,11 +1,10 @@
 extends Node2D
 
-## Enemy dinosaur (and Round Boss) AI: advances from arena edges toward Homeland Core,
-## engaging blocking barricades, ally dinos, or the starter dino along the way.
+## Enemy dinosaur (and Round Boss) AI in 2.5D isometric space.
 
 signal died(enemy: Node2D)
 
-var dino_id: String = "dilophosaurus"
+var dino_id: String = "pachycephalosaurus"
 var is_boss: bool = false
 var max_hp: float = 120.0
 var hp: float = 120.0
@@ -15,7 +14,6 @@ var attack_cd: float = 1.1
 var attack_timer: float = 0.0
 var base_speed: float = 68.0
 
-# Status effects
 var poison_timer: float = 0.0
 var poison_dps: float = 0.0
 var slow_timer: float = 0.0
@@ -40,7 +38,7 @@ func setup(p_dino_id: String, p_is_boss: bool, p_hp_mult: float, p_boss_hp: floa
 		base_speed = data["speed"] * 0.78
 
 	hp = max_hp
-	attack_range = 62.0 if data["is_ranged"] else 48.0
+	attack_range = 60.0 if data["is_ranged"] else 48.0
 	attack_cd = data["attack_cd"] * 1.15
 
 func _ready() -> void:
@@ -48,16 +46,16 @@ func _ready() -> void:
 	sprite = Sprite2D.new()
 	if ResourceLoader.exists(data["sprite_path"]):
 		sprite.texture = load(data["sprite_path"])
-	var s: float = 1.15 if is_boss else 0.72
+	var s: float = 0.62 if is_boss else 0.40
 	sprite.scale = Vector2(s, s)
-	sprite.modulate = Color(1.0, 0.72, 0.72) if not is_boss else Color(1.0, 0.85, 0.45)
+	sprite.position = Vector2(0, -18 if is_boss else -14)
+	sprite.modulate = Color(1.0, 0.75, 0.75) if not is_boss else Color(1.0, 0.88, 0.52)
 	add_child(sprite)
 
 func _process(delta: float) -> void:
 	if main_ref == null or main_ref.current_phase != GameData.Phase.COMBAT:
 		return
 
-	# Status ticks
 	if poison_timer > 0.0:
 		poison_timer -= delta
 		take_damage(poison_dps * delta, true)
@@ -72,12 +70,10 @@ func _process(delta: float) -> void:
 
 	attack_timer = maxf(0.0, attack_timer - delta)
 
-	# Tyrant aura check from nearby T-Rex ally
 	var aura_mult: float = main_ref.get_enemy_debuff_mult(position)
 	var eff_speed: float = base_speed * (0.55 if slow_timer > 0.0 else 1.0) * aura_mult
 	var eff_dmg: float = attack_damage * aura_mult
 
-	# Pick target: nearest ally/tower blocking within aggro radius, or starter dino if very close, else Homeland Core
 	var target_info: Dictionary = main_ref.find_enemy_target(position, is_boss)
 	var target_node: Node = target_info.get("node", null)
 	var target_pos: Vector2 = target_info.get("pos", GameData.cell_to_world(GameData.CORE_CELL))
@@ -125,7 +121,7 @@ func take_damage(amount: float, silent: bool = false) -> void:
 	if not silent and sprite:
 		sprite.modulate = Color(1.6, 0.5, 0.5)
 		var tw := create_tween()
-		var base_col := Color(1.0, 0.72, 0.72) if not is_boss else Color(1.0, 0.85, 0.45)
+		var base_col := Color(1.0, 0.75, 0.75) if not is_boss else Color(1.0, 0.88, 0.52)
 		tw.tween_property(sprite, "modulate", base_col, 0.12)
 	if hp <= 0.0:
 		hp = 0.0
@@ -135,13 +131,17 @@ func take_damage(amount: float, silent: bool = false) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+	draw_circle(Vector2.ZERO, 26.0 if is_boss else 16.0, Color(0.05, 0.04, 0.03, 0.35))
 	if is_boss:
-		draw_arc(Vector2.ZERO, 34.0, 0.0, TAU, 28, Color(1.0, 0.8, 0.15, 0.9), 3.0)
-	if stun_timer > 0.0:
-		draw_arc(Vector2(0, -24), 10.0, 0.0, TAU, 12, Color(1.0, 0.95, 0.3), 2.0)
+		draw_arc(Vector2.ZERO, 32.0, 0.0, TAU, 28, Color(1.0, 0.8, 0.15, 0.95), 3.5)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	var bar_w: float = 54.0 if is_boss else 32.0
-	var bar_y: float = -38.0 if is_boss else -26.0
+	if stun_timer > 0.0:
+		draw_arc(Vector2(0, -48), 10.0, 0.0, TAU, 12, Color(1.0, 0.95, 0.3), 2.5)
+
+	var bar_w: float = 54.0 if is_boss else 34.0
+	var bar_y: float = -54.0 if is_boss else -38.0
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
 	draw_rect(Rect2(-bar_w * 0.5, bar_y, bar_w, 5.0), Color(0.08, 0.08, 0.08, 0.85))
 	var fill_col := Color(1.0, 0.65, 0.1) if is_boss else Color(0.95, 0.25, 0.25)

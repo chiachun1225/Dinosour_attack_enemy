@@ -1,7 +1,8 @@
 extends Node2D
 
-## Main game controller: Arena grid, Prep/Combat phase loop, Tower & Dino placement,
-## Wave spawning, Boss recruitment, and HUD management.
+## Main 2.5D Isometric game controller:
+## Isometric diamond grid, Y-sorted entities, Prep/Combat phases,
+## Tower & Dino placement, Wave spawning, Boss recruitment, and Storybook HUD.
 
 const StarterDinoScript = preload("res://scripts/StarterDino.gd")
 const EnemyDinoScript = preload("res://scripts/EnemyDino.gd")
@@ -16,16 +17,13 @@ var wood: int = GameData.INITIAL_WOOD
 var ore: int = GameData.INITIAL_ORE
 var core_hp: float = GameData.CORE_MAX_HP
 
-# Placed entities keyed by Vector2i cell
-var placed_towers: Dictionary = {} # cell -> Tower
-var placed_dinos: Dictionary = {}  # cell -> AllyDino
-var recruited_dinos: Array[String] = [] # List of recruited boss IDs
+var placed_towers: Dictionary = {}
+var placed_dinos: Dictionary = {}
+var recruited_dinos: Array[String] = []
 
-# Selection state during PREP
-var selected_tool: String = "" # "tower:crossbow", "dino:dilophosaurus", "sell"
+var selected_tool: String = ""
 var hover_cell: Vector2i = Vector2i(-1, -1)
 
-# Combat state
 var enemies_remaining_to_spawn: Array[Dictionary] = []
 var spawn_timer: float = 0.0
 var spawn_interval: float = 1.4
@@ -34,14 +32,12 @@ var resource_spawn_timer: float = 0.0
 var active_enemies: Array[Node2D] = []
 var active_resources: Array[Node2D] = []
 
-# Scene layers
-var arena_layer: Node2D
+var ground_layer: Node2D
 var entities_layer: Node2D
 var fx_layer: Node2D
 var starter_dino: Node2D
-var core_sprite: Sprite2D
+var core_node: Node2D
 
-# UI References
 var lbl_round: Label
 var lbl_phase: Label
 var lbl_resources: Label
@@ -63,18 +59,23 @@ func _ready() -> void:
 	_init_new_game()
 
 func _build_scene_layers() -> void:
-	arena_layer = Node2D.new()
-	add_child(arena_layer)
-
-	core_sprite = Sprite2D.new()
-	if ResourceLoader.exists("res://assets/sprites/homeland_core.png"):
-		core_sprite.texture = load("res://assets/sprites/homeland_core.png")
-	core_sprite.position = GameData.cell_to_world(GameData.CORE_CELL)
-	core_sprite.scale = Vector2(0.95, 0.95)
-	arena_layer.add_child(core_sprite)
+	ground_layer = Node2D.new()
+	add_child(ground_layer)
+	_populate_iso_ground()
 
 	entities_layer = Node2D.new()
+	entities_layer.y_sort_enabled = true
 	add_child(entities_layer)
+
+	core_node = Node2D.new()
+	core_node.position = GameData.cell_to_world(GameData.CORE_CELL)
+	var core_sprite := Sprite2D.new()
+	if ResourceLoader.exists("res://assets/sprites_25d/homeland_core.png"):
+		core_sprite.texture = load("res://assets/sprites_25d/homeland_core.png")
+	core_sprite.scale = Vector2(0.65, 0.65)
+	core_sprite.position = Vector2(0, -18)
+	core_node.add_child(core_sprite)
+	entities_layer.add_child(core_node)
 
 	fx_layer = Node2D.new()
 	add_child(fx_layer)
@@ -86,11 +87,53 @@ func _build_scene_layers() -> void:
 	starter_dino.dash_cd_changed.connect(_on_starter_dash_changed)
 	entities_layer.add_child(starter_dino)
 
+func _populate_iso_ground() -> void:
+	var tex_grass: Texture2D = load("res://assets/sprites_25d/tile_grass.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_grass.png") else null
+	var tex_dirt: Texture2D = load("res://assets/sprites_25d/tile_dirt.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_dirt.png") else null
+	var tex_stone: Texture2D = load("res://assets/sprites_25d/tile_stone.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_stone.png") else null
+
+	# Draw isometric tiles back-to-front by (x + y)
+	for sum_xy in range(GameData.GRID_SIZE * 2 - 1):
+		for x in range(GameData.GRID_SIZE):
+			var y: int = sum_xy - x
+			if y < 0 or y >= GameData.GRID_SIZE:
+				continue
+			var c := Vector2i(x, y)
+			var spr := Sprite2D.new()
+			if c == GameData.CORE_CELL:
+				spr.texture = tex_stone
+			elif GameData.is_buildable_cell(c):
+				spr.texture = tex_dirt if (x == GameData.CORE_CELL.x or y == GameData.CORE_CELL.y) else tex_grass
+			else:
+				spr.texture = tex_grass
+			spr.position = GameData.cell_to_world(c) + Vector2(0, 10)
+			if spr.texture:
+				var tw: float = float(spr.texture.get_width())
+				var s: float = (GameData.ISO_TILE_W + 4.0) / maxf(1.0, tw)
+				spr.scale = Vector2(s, s)
+			ground_layer.add_child(spr)
+
+	# Decorative outer jungle props outside the diamond
+	var props := [
+		{"tex": "res://assets/sprites_25d/prop_palm.png", "pos": Vector2(265, 165), "scale": 0.72},
+		{"tex": "res://assets/sprites_25d/prop_pine.png", "pos": Vector2(1015, 170), "scale": 0.75},
+		{"tex": "res://assets/sprites_25d/prop_fern.png", "pos": Vector2(265, 585), "scale": 0.68},
+		{"tex": "res://assets/sprites_25d/prop_palm.png", "pos": Vector2(1015, 580), "scale": 0.72},
+		{"tex": "res://assets/sprites_25d/prop_fern.png", "pos": Vector2(340, 120), "scale": 0.55},
+		{"tex": "res://assets/sprites_25d/prop_fern.png", "pos": Vector2(945, 620), "scale": 0.58},
+	]
+	for p in props:
+		if ResourceLoader.exists(p["tex"]):
+			var ps := Sprite2D.new()
+			ps.texture = load(p["tex"])
+			ps.position = p["pos"]
+			ps.scale = Vector2(p["scale"], p["scale"])
+			ground_layer.add_child(ps)
+
 func _build_hud() -> void:
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 
-	# Top Bar
 	var top_bar := PanelContainer.new()
 	top_bar.position = Vector2(0, 0)
 	top_bar.size = Vector2(1280, 54)
@@ -120,7 +163,6 @@ func _build_hud() -> void:
 	lbl_starter_status.add_theme_font_size_override("font_size", 15)
 	top_hbox.add_child(lbl_starter_status)
 
-	# Left Panel: Fixed Weapons
 	var left_panel := PanelContainer.new()
 	left_panel.position = Vector2(8, 62)
 	left_panel.size = Vector2(204, 616)
@@ -154,7 +196,6 @@ func _build_hud() -> void:
 	btn_start_wave.pressed.connect(_start_combat_wave)
 	left_vbox.add_child(btn_start_wave)
 
-	# Right Panel: Recruited Dinosaurs
 	var right_panel := PanelContainer.new()
 	right_panel.position = Vector2(1068, 62)
 	right_panel.size = Vector2(204, 616)
@@ -178,15 +219,13 @@ func _build_hud() -> void:
 	dino_list_vbox.add_theme_constant_override("separation", 6)
 	scroll.add_child(dino_list_vbox)
 
-	# Bottom Hint Bar
 	lbl_hint = Label.new()
-	lbl_hint.position = Vector2(220, 684)
-	lbl_hint.size = Vector2(840, 30)
+	lbl_hint.position = Vector2(220, 682)
+	lbl_hint.size = Vector2(840, 32)
 	lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_hint.add_theme_font_size_override("font_size", 15)
 	canvas.add_child(lbl_hint)
 
-	# Modal Popup (Boss Recruited / Victory / Defeat)
 	modal_panel = PanelContainer.new()
 	modal_panel.position = Vector2(360, 190)
 	modal_panel.size = Vector2(560, 300)
@@ -244,7 +283,6 @@ func _init_new_game() -> void:
 func _enter_prep_phase() -> void:
 	current_phase = GameData.Phase.PREP
 	starter_dino.reset_for_prep(GameData.cell_to_world(GameData.CORE_CELL))
-	# Auto-repair surviving towers 35% and revive all ally dinos
 	for t in placed_towers.values():
 		if is_instance_valid(t):
 			t.heal(t.max_hp * 0.35)
@@ -258,13 +296,13 @@ func _refresh_ui() -> void:
 	lbl_round.text = "第 %d / 10 回合" % current_round
 	if current_phase == GameData.Phase.PREP:
 		lbl_phase.text = "[備戰階段]"
-		lbl_phase.modulate = Color(0.4, 0.95, 0.65)
+		lbl_phase.modulate = Color(0.55, 0.95, 0.65)
 		btn_start_wave.disabled = false
 		btn_start_wave.text = "開始第 %d 波攻勢" % current_round
 		lbl_hint.text = "左鍵：建造武器或放置恐龍 | 右鍵：拆除/收回 | 選好陣容後按左側開始戰鬥"
 	elif current_phase == GameData.Phase.COMBAT:
 		lbl_phase.text = "[戰鬥守衛中]"
-		lbl_phase.modulate = Color(1.0, 0.45, 0.35)
+		lbl_phase.modulate = Color(1.0, 0.55, 0.42)
 		btn_start_wave.disabled = true
 		btn_start_wave.text = "戰鬥進行中..."
 		lbl_hint.text = "WASD 操控迅猛龍採集外圍限時素材！Space 衝刺加速！回合結束未採集素材會消失！"
@@ -285,7 +323,7 @@ func _rebuild_build_buttons() -> void:
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.disabled = (current_phase != GameData.Phase.PREP)
 		if selected_tool == "tower:" + tid:
-			btn.modulate = Color(0.65, 1.0, 0.75)
+			btn.modulate = Color(0.75, 1.0, 0.78)
 		btn.pressed.connect(func(): _select_tool("tower:" + tid))
 		build_list_vbox.add_child(btn)
 
@@ -293,7 +331,6 @@ func _rebuild_dino_buttons() -> void:
 	for c in dino_list_vbox.get_children():
 		c.queue_free()
 
-	# Starter info card
 	var st: Dictionary = GameData.DINOS["velociraptor"]
 	var st_lbl := Label.new()
 	st_lbl.text = "★ %s (最初恐龍)\n戰鬥中 WASD 操控採集\n特性：%s" % [st["name_zh"], st["trait_zh"]]
@@ -311,7 +348,7 @@ func _rebuild_dino_buttons() -> void:
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.disabled = (current_phase != GameData.Phase.PREP)
 		if selected_tool == "dino:" + did:
-			btn.modulate = Color(0.65, 0.9, 1.0)
+			btn.modulate = Color(0.75, 0.92, 1.0)
 		btn.pressed.connect(func(): _select_tool("dino:" + did))
 		dino_list_vbox.add_child(btn)
 
@@ -374,7 +411,6 @@ func _handle_cell_left_click(cell: Vector2i) -> void:
 		if placed_towers.has(cell) or placed_dinos.has(cell):
 			return
 		var did := selected_tool.substr(5)
-		# Remove previous placement of this same dino if relocating
 		for old_cell in placed_dinos.keys():
 			if placed_dinos[old_cell].dino_id == did:
 				placed_dinos[old_cell].queue_free()
@@ -422,7 +458,6 @@ func _start_combat_wave() -> void:
 			"hp_mult": wave["hp_mult"],
 			"boss_hp": wave["boss_hp"]
 		})
-	# Boss spawns at the end of the wave
 	enemies_remaining_to_spawn.append({
 		"id": wave["boss"],
 		"is_boss": true,
@@ -432,7 +467,6 @@ func _start_combat_wave() -> void:
 	spawn_interval = wave["interval"]
 	spawn_timer = 0.6
 
-	# Queue limited-time resource nodes for this round
 	resource_spawn_queue.clear()
 	for i in range(wave["wood_nodes"]):
 		resource_spawn_queue.append("wood")
@@ -448,7 +482,6 @@ func _process(delta: float) -> void:
 	if current_phase != GameData.Phase.COMBAT:
 		return
 
-	# Spawn enemies
 	if not enemies_remaining_to_spawn.is_empty():
 		spawn_timer -= delta
 		if spawn_timer <= 0.0:
@@ -456,7 +489,6 @@ func _process(delta: float) -> void:
 			var info: Dictionary = enemies_remaining_to_spawn.pop_front()
 			_spawn_enemy(info)
 
-	# Spawn limited-time resource nodes
 	if not resource_spawn_queue.is_empty():
 		resource_spawn_timer -= delta
 		if resource_spawn_timer <= 0.0:
@@ -464,7 +496,6 @@ func _process(delta: float) -> void:
 			var r_type: String = resource_spawn_queue.pop_front()
 			_spawn_resource_node(r_type)
 
-	# Check wave clear
 	if enemies_remaining_to_spawn.is_empty() and active_enemies.is_empty():
 		_on_wave_cleared()
 
@@ -477,20 +508,29 @@ func _spawn_enemy(info: Dictionary) -> void:
 	active_enemies.append(enemy)
 
 func _random_edge_position() -> Vector2:
-	var w: float = GameData.GRID_COLS * GameData.CELL_SIZE
-	var h: float = GameData.GRID_ROWS * GameData.CELL_SIZE
+	var max_idx: float = float(GameData.GRID_SIZE - 1)
 	var side: int = randi() % 4
+	var gx: float = 0.0
+	var gy: float = 0.0
 	match side:
-		0: return GameData.ARENA_ORIGIN + Vector2(randf_range(20.0, w - 20.0), 12.0) # Top
-		1: return GameData.ARENA_ORIGIN + Vector2(randf_range(20.0, w - 20.0), h - 12.0) # Bottom
-		2: return GameData.ARENA_ORIGIN + Vector2(12.0, randf_range(20.0, h - 20.0)) # Left
-		_: return GameData.ARENA_ORIGIN + Vector2(w - 12.0, randf_range(20.0, h - 20.0)) # Right
+		0:
+			gx = randf_range(0.0, max_idx)
+			gy = 0.0
+		1:
+			gx = randf_range(0.0, max_idx)
+			gy = max_idx
+		2:
+			gx = 0.0
+			gy = randf_range(0.0, max_idx)
+		_:
+			gx = max_idx
+			gy = randf_range(0.0, max_idx)
+	return GameData.iso_to_screen(Vector2(gx, gy))
 
 func _spawn_resource_node(res_type: String) -> void:
-	# Pick a cell outside build zone so player must venture out to gather!
 	var candidates: Array[Vector2i] = []
-	for x in range(GameData.GRID_COLS):
-		for y in range(GameData.GRID_ROWS):
+	for x in range(GameData.GRID_SIZE):
+		for y in range(GameData.GRID_SIZE):
 			var c := Vector2i(x, y)
 			if not GameData.is_buildable_cell(c) and c != GameData.CORE_CELL:
 				candidates.append(c)
@@ -522,7 +562,6 @@ func _on_tower_destroyed(cell: Vector2i) -> void:
 	placed_towers.erase(cell)
 
 func _on_wave_cleared() -> void:
-	# Uncollected resource nodes disappear at the end of the round!
 	for r in active_resources:
 		if is_instance_valid(r):
 			r.queue_free()
@@ -572,8 +611,6 @@ func heal_core(amount: float) -> void:
 	lbl_core_hp.text = "家園核心 HP: %d/%d" % [ceili(core_hp), int(GameData.CORE_MAX_HP)]
 	queue_redraw()
 
-# --- Combat Queries & Helpers ---
-
 func find_nearest_enemy(pos: Vector2, max_range: float) -> Node2D:
 	var best: Node2D = null
 	var best_dist: float = max_range
@@ -600,7 +637,6 @@ func find_enemy_target(enemy_pos: Vector2, _is_boss: bool) -> Dictionary:
 	var best_score: float = enemy_pos.distance_to(core_pos)
 	var is_core: bool = true
 
-	# Check starter dino if very close (aggro radius 90)
 	if starter_dino != null and not starter_dino.is_resting:
 		var sd: float = enemy_pos.distance_to(starter_dino.position)
 		if sd < 90.0 and sd < best_score:
@@ -609,21 +645,19 @@ func find_enemy_target(enemy_pos: Vector2, _is_boss: bool) -> Dictionary:
 			best_pos = starter_dino.position
 			is_core = false
 
-	# Check placed ally dinos (aggro radius 130)
 	for ally in placed_dinos.values():
 		if is_instance_valid(ally) and not ally.is_ko:
 			var ad: float = enemy_pos.distance_to(ally.position)
-			if ad < 130.0 and ad < best_score:
+			if ad < 125.0 and ad < best_score:
 				best_score = ad
 				best_node = ally
 				best_pos = ally.position
 				is_core = false
 
-	# Check towers (barricades attract enemies strongly within 115px, others within 85px)
 	for t in placed_towers.values():
 		if is_instance_valid(t) and t.hp > 0.0:
 			var td: float = enemy_pos.distance_to(t.position)
-			var aggro: float = 115.0 if t.tower_id == "barricade" else 80.0
+			var aggro: float = 110.0 if t.tower_id == "barricade" else 78.0
 			if td < aggro and td < best_score:
 				best_score = td
 				best_node = t
@@ -692,41 +726,36 @@ func _on_starter_rest_changed(is_resting: bool, remaining: float) -> void:
 func _on_starter_dash_changed(_remaining: float, _max_cd: float) -> void:
 	pass
 
+func _iso_diamond_points(center: Vector2) -> PackedVector2Array:
+	var hw: float = GameData.ISO_TILE_W * 0.5
+	var hh: float = GameData.ISO_TILE_H * 0.5
+	return PackedVector2Array([
+		center + Vector2(0, -hh),
+		center + Vector2(hw, 0),
+		center + Vector2(0, hh),
+		center + Vector2(-hw, 0),
+	])
+
 func _draw() -> void:
-	var arena_w: float = GameData.GRID_COLS * GameData.CELL_SIZE
-	var arena_h: float = GameData.GRID_ROWS * GameData.CELL_SIZE
-	# Arena background
-	draw_rect(Rect2(GameData.ARENA_ORIGIN, Vector2(arena_w, arena_h)), Color(0.11, 0.18, 0.13))
+	# Warm prehistoric jungle backdrop
+	draw_rect(Rect2(0, 0, 1280, 720), Color(0.15, 0.22, 0.16))
 
-	for x in range(GameData.GRID_COLS):
-		for y in range(GameData.GRID_ROWS):
-			var c := Vector2i(x, y)
-			var rect := Rect2(
-				GameData.ARENA_ORIGIN + Vector2(x * GameData.CELL_SIZE, y * GameData.CELL_SIZE),
-				Vector2(GameData.CELL_SIZE, GameData.CELL_SIZE)
-			)
-			if c == GameData.CORE_CELL:
-				draw_rect(rect, Color(0.22, 0.42, 0.28, 0.85))
-			elif GameData.is_buildable_cell(c):
-				var bg := Color(0.16, 0.27, 0.19) if (x + y) % 2 == 0 else Color(0.14, 0.24, 0.17)
-				draw_rect(rect, bg)
-				if current_phase == GameData.Phase.PREP:
-					draw_rect(rect, Color(0.35, 0.65, 0.45, 0.22), false, 1.0)
-			else:
-				var wild_bg := Color(0.10, 0.15, 0.11) if (x + y) % 2 == 0 else Color(0.09, 0.14, 0.10)
-				draw_rect(rect, wild_bg)
+	# Draw buildable diamond outlines during PREP
+	if current_phase == GameData.Phase.PREP:
+		for x in range(GameData.GRID_SIZE):
+			for y in range(GameData.GRID_SIZE):
+				var c := Vector2i(x, y)
+				if GameData.is_buildable_cell(c):
+					var pts := _iso_diamond_points(GameData.cell_to_world(c))
+					draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.95, 0.90, 0.65, 0.35), 1.5)
 
-	# Hover preview during PREP
-	if current_phase == GameData.Phase.PREP and GameData.is_buildable_cell(hover_cell):
-		var h_rect := Rect2(
-			GameData.ARENA_ORIGIN + Vector2(hover_cell.x * GameData.CELL_SIZE, hover_cell.y * GameData.CELL_SIZE),
-			Vector2(GameData.CELL_SIZE, GameData.CELL_SIZE)
-		)
-		draw_rect(h_rect, Color(1.0, 0.95, 0.4, 0.35))
-		draw_rect(h_rect, Color(1.0, 0.95, 0.4, 0.9), false, 2.0)
+		if GameData.is_buildable_cell(hover_cell):
+			var h_pts := _iso_diamond_points(GameData.cell_to_world(hover_cell))
+			draw_colored_polygon(h_pts, Color(1.0, 0.92, 0.45, 0.32))
+			draw_polyline(PackedVector2Array([h_pts[0], h_pts[1], h_pts[2], h_pts[3], h_pts[0]]), Color(1.0, 0.92, 0.45, 0.95), 2.5)
 
 	# Core HP Bar
 	var core_pos := GameData.cell_to_world(GameData.CORE_CELL)
 	var ratio: float = clampf(core_hp / GameData.CORE_MAX_HP, 0.0, 1.0)
-	draw_rect(Rect2(core_pos.x - 28.0, core_pos.y - 36.0, 56.0, 6.0), Color(0.05, 0.05, 0.05, 0.9))
-	draw_rect(Rect2(core_pos.x - 28.0, core_pos.y - 36.0, 56.0 * ratio, 6.0), Color(0.25, 0.95, 0.45))
+	draw_rect(Rect2(core_pos.x - 32.0, core_pos.y - 54.0, 64.0, 6.0), Color(0.08, 0.06, 0.05, 0.9))
+	draw_rect(Rect2(core_pos.x - 32.0, core_pos.y - 54.0, 64.0 * ratio, 6.0), Color(0.32, 0.95, 0.48))
