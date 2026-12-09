@@ -58,6 +58,9 @@ var modal_btn: Button
 
 func _ready() -> void:
 	randomize()
+	var cam := Camera2D.new()
+	cam.position = Vector2(640, 360)
+	add_child(cam)
 	_build_hud()
 	_build_scene_layers()
 	_init_new_game()
@@ -154,10 +157,15 @@ func _build_hud() -> void:
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 
+	var ui_root := Control.new()
+	ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(ui_root)
+
 	# --- TOP COMMAND BANNER ---
 	var top_bar := PanelContainer.new()
-	top_bar.position = Vector2(0, 0)
-	top_bar.size = Vector2(1280, 58)
+	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_bar.offset_bottom = 58.0
 	var top_sb := StyleBoxFlat.new()
 	top_sb.bg_color = Color(0.07, 0.10, 0.09, 0.96)
 	top_sb.border_width_bottom = 3
@@ -167,7 +175,7 @@ func _build_hud() -> void:
 	top_sb.content_margin_top = 6.0
 	top_sb.content_margin_bottom = 6.0
 	top_bar.add_theme_stylebox_override("panel", top_sb)
-	canvas.add_child(top_bar)
+	ui_root.add_child(top_bar)
 
 	var top_hbox := HBoxContainer.new()
 	top_hbox.add_theme_constant_override("separation", 18)
@@ -267,9 +275,12 @@ func _build_hud() -> void:
 
 	# --- LEFT PANEL: 遺跡防禦工事 ---
 	var left_panel := PanelContainer.new()
-	left_panel.position = Vector2(8, 66)
-	left_panel.size = Vector2(218, 610)
-	canvas.add_child(left_panel)
+	left_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	left_panel.offset_left = 8.0
+	left_panel.offset_top = 66.0
+	left_panel.offset_right = 226.0
+	left_panel.offset_bottom = -12.0
+	ui_root.add_child(left_panel)
 
 	var left_vbox := VBoxContainer.new()
 	left_vbox.add_theme_constant_override("separation", 8)
@@ -321,9 +332,12 @@ func _build_hud() -> void:
 
 	# --- RIGHT PANEL: 新竹龍族軍團 ---
 	var right_panel := PanelContainer.new()
-	right_panel.position = Vector2(1054, 66)
-	right_panel.size = Vector2(218, 610)
-	canvas.add_child(right_panel)
+	right_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	right_panel.offset_left = -226.0
+	right_panel.offset_top = 66.0
+	right_panel.offset_right = -8.0
+	right_panel.offset_bottom = -12.0
+	ui_root.add_child(right_panel)
 
 	var right_vbox := VBoxContainer.new()
 	right_vbox.add_theme_constant_override("separation", 6)
@@ -352,9 +366,12 @@ func _build_hud() -> void:
 
 	# --- BOTTOM HINT PILL ---
 	var hint_panel := PanelContainer.new()
-	hint_panel.position = Vector2(236, 678)
-	hint_panel.size = Vector2(808, 36)
-	canvas.add_child(hint_panel)
+	hint_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	hint_panel.offset_left = 236.0
+	hint_panel.offset_top = -42.0
+	hint_panel.offset_right = -236.0
+	hint_panel.offset_bottom = -6.0
+	ui_root.add_child(hint_panel)
 
 	lbl_hint = Label.new()
 	lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -365,10 +382,13 @@ func _build_hud() -> void:
 
 	# --- MODAL POPUP (Boss Recruited / Victory / Defeat) ---
 	modal_panel = PanelContainer.new()
-	modal_panel.position = Vector2(330, 175)
-	modal_panel.size = Vector2(620, 320)
+	modal_panel.set_anchors_preset(Control.PRESET_CENTER)
+	modal_panel.offset_left = -310.0
+	modal_panel.offset_top = -160.0
+	modal_panel.offset_right = 310.0
+	modal_panel.offset_bottom = 160.0
 	modal_panel.visible = false
-	canvas.add_child(modal_panel)
+	ui_root.add_child(modal_panel)
 
 	var m_vbox := VBoxContainer.new()
 	m_vbox.add_theme_constant_override("separation", 14)
@@ -608,12 +628,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseMotion:
-		var cell := GameData.world_to_cell(event.position)
+		var cell := GameData.world_to_cell(get_global_mouse_position())
 		if cell != hover_cell:
 			hover_cell = cell
 			queue_redraw()
 	elif event is InputEventMouseButton and event.pressed:
-		var cell := GameData.world_to_cell(event.position)
+		var cell := GameData.world_to_cell(get_global_mouse_position())
 		if not GameData.is_buildable_cell(cell):
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -988,8 +1008,8 @@ func _iso_diamond_points(center: Vector2) -> PackedVector2Array:
 	])
 
 func _draw() -> void:
-	# Overgrown post-human Hsinchu jungle slate backdrop
-	draw_rect(Rect2(0, 0, 1280, 720), Color(0.11, 0.16, 0.13))
+	# Overgrown post-human Hsinchu jungle slate backdrop (covers any aspect ratio)
+	draw_rect(Rect2(-2000, -2000, 6000, 6000), Color(0.11, 0.16, 0.13))
 
 	if current_phase == GameData.Phase.PREP:
 		for x in range(GameData.GRID_SIZE):
