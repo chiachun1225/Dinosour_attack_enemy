@@ -55,6 +55,8 @@ var modal_portrait: TextureRect
 var modal_title: Label
 var modal_body: Label
 var modal_btn: Button
+var dpad_panel: Control
+var dpad_dir_state: Dictionary = {"up": false, "down": false, "left": false, "right": false}
 
 func _ready() -> void:
 	randomize()
@@ -92,7 +94,6 @@ func _build_scene_layers() -> void:
 	starter_dino.main_ref = self
 	starter_dino.hp_changed.connect(_on_starter_hp_changed)
 	starter_dino.rest_state_changed.connect(_on_starter_rest_changed)
-	starter_dino.dash_cd_changed.connect(_on_starter_dash_changed)
 	entities_layer.add_child(starter_dino)
 
 func _spawn_hsinchu_wind_particles() -> void:
@@ -424,6 +425,59 @@ func _build_hud() -> void:
 	modal_btn.pressed.connect(_on_modal_btn_pressed)
 	m_vbox.add_child(modal_btn)
 
+	# --- MOBILE / TABLET VIRTUAL D-PAD (visible during COMBAT) ---
+	dpad_panel = Control.new()
+	dpad_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	dpad_panel.offset_left = 238.0
+	dpad_panel.offset_top = -196.0
+	dpad_panel.offset_right = 388.0
+	dpad_panel.offset_bottom = -46.0
+	dpad_panel.visible = false
+	ui_root.add_child(dpad_panel)
+
+	var dpad_grid := GridContainer.new()
+	dpad_grid.columns = 3
+	dpad_grid.add_theme_constant_override("h_separation", 4)
+	dpad_grid.add_theme_constant_override("v_separation", 4)
+	dpad_panel.add_child(dpad_grid)
+
+	dpad_grid.add_child(_make_dpad_spacer())
+	dpad_grid.add_child(_make_dpad_btn("▲", "up"))
+	dpad_grid.add_child(_make_dpad_spacer())
+	dpad_grid.add_child(_make_dpad_btn("◀", "left"))
+	dpad_grid.add_child(_make_dpad_spacer())
+	dpad_grid.add_child(_make_dpad_btn("▶", "right"))
+	dpad_grid.add_child(_make_dpad_spacer())
+	dpad_grid.add_child(_make_dpad_btn("▼", "down"))
+	dpad_grid.add_child(_make_dpad_spacer())
+
+func _make_dpad_spacer() -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(46, 46)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+func _make_dpad_btn(label_txt: String, dir_key: String) -> Button:
+	var b := Button.new()
+	b.text = label_txt
+	b.custom_minimum_size = Vector2(46, 46)
+	b.add_theme_font_size_override("font_size", 18)
+	b.modulate = Color(1, 1, 1, 0.85)
+	b.button_down.connect(func(): _set_dpad_dir(dir_key, true))
+	b.button_up.connect(func(): _set_dpad_dir(dir_key, false))
+	b.mouse_exited.connect(func(): _set_dpad_dir(dir_key, false))
+	return b
+
+func _set_dpad_dir(dir_key: String, pressed: bool) -> void:
+	dpad_dir_state[dir_key] = pressed
+	if starter_dino:
+		var v := Vector2.ZERO
+		if dpad_dir_state["up"]: v.y -= 1.0
+		if dpad_dir_state["down"]: v.y += 1.0
+		if dpad_dir_state["left"]: v.x -= 1.0
+		if dpad_dir_state["right"]: v.x += 1.0
+		starter_dino.touch_move_vec = v
+
 func _init_new_game() -> void:
 	for t in placed_towers.values():
 		if is_instance_valid(t): t.queue_free()
@@ -446,7 +500,7 @@ func _init_new_game() -> void:
 	ore = GameData.INITIAL_ORE
 	core_hp = GameData.CORE_MAX_HP
 	recruited_dinos.clear()
-	selected_tool = "tower:crossbow"
+	selected_tool = ""
 	modal_panel.visible = false
 
 	_enter_prep_phase()
@@ -470,13 +524,17 @@ func _refresh_ui() -> void:
 		lbl_phase.modulate = Color(0.45, 0.95, 0.65)
 		btn_start_wave.disabled = false
 		btn_start_wave.text = "吹響號角 · 迎戰第 %d 波" % current_round
-		lbl_hint.text = "左鍵：建造工事或佈陣恐龍  |  右鍵：拆除/收回  |  部署完成後點擊左側開戰"
+		lbl_hint.text = "先點選左側工事或右側恐龍再於菱格佈陣  |  右鍵：全額退還拆除  |  部署完成點擊左側開戰"
+		if dpad_panel:
+			dpad_panel.visible = false
 	elif current_phase == GameData.Phase.COMBAT:
 		lbl_phase.text = "【九降風來襲 · 守衛戰】"
 		lbl_phase.modulate = Color(1.0, 0.48, 0.38)
 		btn_start_wave.disabled = true
 		btn_start_wave.text = "龍群交戰中..."
-		lbl_hint.text = "WASD 操控迅猛龍奔赴外圍搶收限時木材/礦石！Space 疾風衝刺！回合結束未採素材將消失！"
+		lbl_hint.text = "使用方向鍵 / WASD / 螢幕方向盤操控迅猛龍採集外圍限時素材！回合結束未採素材將消失！"
+		if dpad_panel:
+			dpad_panel.visible = true
 
 	lbl_wood.text = "%d" % wood
 	lbl_ore.text = "%d" % ore
@@ -565,7 +623,7 @@ func _rebuild_dino_buttons() -> void:
 		st_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		st_hbox.add_child(st_icon)
 	var st_lbl := Label.new()
-	st_lbl.text = "★ %s [最初夥伴]\nWASD 採集 / Space 衝刺" % st["name_zh"]
+	st_lbl.text = "★ %s [最初夥伴]\n上下左右移動採集" % st["name_zh"]
 	st_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	st_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	st_lbl.add_theme_font_size_override("font_size", 12)
@@ -1030,7 +1088,7 @@ func _draw() -> void:
 					var pts := _iso_diamond_points(GameData.cell_to_world(c))
 					draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.95, 0.90, 0.65, 0.35), 1.5)
 
-		if GameData.is_buildable_cell(hover_cell):
+		if GameData.is_buildable_cell(hover_cell) and selected_tool != "":
 			var h_center := GameData.cell_to_world(hover_cell)
 			var h_pts := _iso_diamond_points(h_center)
 			var hl_fill := Color(0.35, 0.95, 0.55, 0.35)
