@@ -303,7 +303,7 @@ func _build_hud() -> void:
 	left_vbox.add_child(build_list_vbox)
 
 	var btn_sell := Button.new()
-	btn_sell.text = "拆除工事 (退還 70% 素材)"
+	btn_sell.text = "拆除工事 (全額退還 100%)"
 	btn_sell.custom_minimum_size = Vector2(0, 36)
 	btn_sell.pressed.connect(func(): _select_tool("sell"))
 	left_vbox.add_child(btn_sell)
@@ -490,11 +490,14 @@ func _rebuild_build_buttons() -> void:
 		c.queue_free()
 	for tid in ["crossbow", "catapult", "barricade", "totem"]:
 		var td: Dictionary = GameData.TOWERS[tid]
+		var can_afford: bool = (wood >= td["wood"] and ore >= td["ore"])
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 78)
+		btn.custom_minimum_size = Vector2(0, 82)
 		btn.disabled = (current_phase != GameData.Phase.PREP)
 		if selected_tool == "tower:" + tid:
-			btn.modulate = Color(0.85, 1.0, 0.85)
+			btn.modulate = Color(0.82, 1.0, 0.82) if can_afford else Color(1.0, 0.55, 0.55)
+		elif not can_afford:
+			btn.modulate = Color(0.75, 0.45, 0.45, 0.85)
 		btn.pressed.connect(func(): _select_tool("tower:" + tid))
 
 		var hbox := HBoxContainer.new()
@@ -518,12 +521,20 @@ func _rebuild_build_buttons() -> void:
 		txt_vbox.add_theme_constant_override("separation", 1)
 		hbox.add_child(txt_vbox)
 
+		var status_tag := "✓可建" if can_afford else "✗不足"
 		var lbl_name := Label.new()
-		lbl_name.text = "%s  (木%d / 礦%d)" % [td["name_zh"], td["wood"], td["ore"]]
+		lbl_name.text = "%s [%s]" % [td["name_zh"], status_tag]
 		lbl_name.add_theme_font_size_override("font_size", 13)
-		lbl_name.modulate = Color(0.98, 0.84, 0.45)
+		lbl_name.modulate = Color(0.55, 1.0, 0.65) if can_afford else Color(1.0, 0.42, 0.42)
 		lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt_vbox.add_child(lbl_name)
+
+		var lbl_cost := Label.new()
+		lbl_cost.text = "木:%d  礦:%d" % [td["wood"], td["ore"]]
+		lbl_cost.add_theme_font_size_override("font_size", 12)
+		lbl_cost.modulate = Color(0.98, 0.84, 0.45) if can_afford else Color(1.0, 0.65, 0.65)
+		lbl_cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_vbox.add_child(lbl_cost)
 
 		var lbl_desc := Label.new()
 		lbl_desc.text = td["desc_zh"]
@@ -685,8 +696,8 @@ func _handle_cell_right_click(cell: Vector2i) -> void:
 	if placed_towers.has(cell):
 		var t = placed_towers[cell]
 		var td: Dictionary = GameData.TOWERS[t.tower_id]
-		wood += int(td["wood"] * 0.7)
-		ore += int(td["ore"] * 0.7)
+		wood += td["wood"]
+		ore += td["ore"]
 		t.queue_free()
 		placed_towers.erase(cell)
 		_refresh_ui()
@@ -1020,9 +1031,25 @@ func _draw() -> void:
 					draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.95, 0.90, 0.65, 0.35), 1.5)
 
 		if GameData.is_buildable_cell(hover_cell):
-			var h_pts := _iso_diamond_points(GameData.cell_to_world(hover_cell))
-			draw_colored_polygon(h_pts, Color(1.0, 0.92, 0.45, 0.32))
-			draw_polyline(PackedVector2Array([h_pts[0], h_pts[1], h_pts[2], h_pts[3], h_pts[0]]), Color(1.0, 0.92, 0.45, 0.95), 2.5)
+			var h_center := GameData.cell_to_world(hover_cell)
+			var h_pts := _iso_diamond_points(h_center)
+			var hl_fill := Color(0.35, 0.95, 0.55, 0.35)
+			var hl_line := Color(0.45, 1.0, 0.65, 0.95)
+			if selected_tool.begins_with("tower:"):
+				var tid := selected_tool.substr(6)
+				var td: Dictionary = GameData.TOWERS[tid]
+				var occupied := placed_towers.has(hover_cell) or placed_dinos.has(hover_cell)
+				var affordable: bool = (wood >= td["wood"] and ore >= td["ore"])
+				if occupied or not affordable:
+					hl_fill = Color(1.0, 0.25, 0.25, 0.38)
+					hl_line = Color(1.0, 0.35, 0.35, 0.95)
+				else:
+					draw_arc(h_center, td["range"], 0.0, TAU, 36, Color(0.45, 1.0, 0.65, 0.4), 1.5)
+			elif selected_tool == "sell":
+				hl_fill = Color(1.0, 0.65, 0.25, 0.35)
+				hl_line = Color(1.0, 0.75, 0.3, 0.95)
+			draw_colored_polygon(h_pts, hl_fill)
+			draw_polyline(PackedVector2Array([h_pts[0], h_pts[1], h_pts[2], h_pts[3], h_pts[0]]), hl_line, 2.5)
 
 	var core_pos := GameData.cell_to_world(GameData.CORE_CELL)
 	var ratio: float = clampf(core_hp / GameData.CORE_MAX_HP, 0.0, 1.0)

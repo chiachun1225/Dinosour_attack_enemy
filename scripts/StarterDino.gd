@@ -26,6 +26,8 @@ var rest_timer: float = 0.0
 const REST_DURATION: float = 5.0
 
 var sprite: Sprite2D
+var anim_timer: float = 0.0
+var attack_anim_timer: float = 0.0
 var main_ref: Node = null
 
 func _ready() -> void:
@@ -39,10 +41,13 @@ func _ready() -> void:
 	dash_cd = data["skill_cd"]
 
 	sprite = Sprite2D.new()
-	if ResourceLoader.exists(data["sprite_path"]):
-		sprite.texture = load(data["sprite_path"])
-	sprite.scale = Vector2(0.46, 0.46)
-	sprite.position = Vector2(0, -16)
+	if ResourceLoader.exists(data["sheet_path"]):
+		sprite.texture = load(data["sheet_path"])
+		sprite.hframes = 6
+		sprite.vframes = 2
+		sprite.frame = 0
+	sprite.scale = Vector2(0.50, 0.50)
+	sprite.position = Vector2(0, -18)
 	add_child(sprite)
 	emit_signal("hp_changed", hp, max_hp)
 
@@ -119,9 +124,22 @@ func _process(delta: float) -> void:
 		var target = main_ref.find_nearest_enemy(position, attack_range)
 		if target != null:
 			attack_timer = attack_cd
+			attack_anim_timer = 0.42
 			target.take_damage(attack_damage)
 			if main_ref.has_method("spawn_fx"):
 				main_ref.spawn_fx(target.position, Color(0.4, 1.0, 0.7), 20.0)
+
+	# 6-frame Run / 6-frame Attack animation
+	if sprite and sprite.hframes == 6:
+		if attack_anim_timer > 0.0:
+			attack_anim_timer = maxf(0.0, attack_anim_timer - delta)
+			var p: float = 1.0 - (attack_anim_timer / 0.42)
+			sprite.frame = 6 + clampi(int(p * 6.0), 0, 5)
+		elif move_vec.length_squared() > 0.0 or dash_active_timer > 0.0:
+			anim_timer += delta * (16.0 if dash_active_timer > 0.0 else 10.0)
+			sprite.frame = int(anim_timer) % 6
+		else:
+			sprite.frame = 0
 
 	queue_redraw()
 

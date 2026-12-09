@@ -20,6 +20,8 @@ var slow_timer: float = 0.0
 var stun_timer: float = 0.0
 
 var sprite: Sprite2D
+var anim_timer: float = 0.0
+var attack_anim_timer: float = 0.0
 var main_ref: Node = null
 
 func setup(p_dino_id: String, p_is_boss: bool, p_hp_mult: float, p_boss_hp: float, p_main: Node) -> void:
@@ -44,11 +46,14 @@ func setup(p_dino_id: String, p_is_boss: bool, p_hp_mult: float, p_boss_hp: floa
 func _ready() -> void:
 	var data: Dictionary = GameData.DINOS[dino_id]
 	sprite = Sprite2D.new()
-	if ResourceLoader.exists(data["sprite_path"]):
-		sprite.texture = load(data["sprite_path"])
-	var s: float = 0.62 if is_boss else 0.40
+	if ResourceLoader.exists(data["sheet_path"]):
+		sprite.texture = load(data["sheet_path"])
+		sprite.hframes = 6
+		sprite.vframes = 2
+		sprite.frame = 0
+	var s: float = 0.64 if is_boss else 0.42
 	sprite.scale = Vector2(s, s)
-	sprite.position = Vector2(0, -18 if is_boss else -14)
+	sprite.position = Vector2(0, -20 if is_boss else -15)
 	sprite.modulate = Color(1.0, 0.75, 0.75) if not is_boss else Color(1.0, 0.88, 0.52)
 	add_child(sprite)
 
@@ -90,11 +95,21 @@ func _process(delta: float) -> void:
 	else:
 		if attack_timer <= 0.0:
 			attack_timer = attack_cd
+			attack_anim_timer = 0.42
 			if is_core:
 				main_ref.damage_core(eff_dmg)
 			elif target_node != null and is_instance_valid(target_node) and target_node.has_method("take_damage"):
 				target_node.take_damage(eff_dmg, self)
 			main_ref.spawn_fx(target_pos, Color(1.0, 0.35, 0.25), 18.0)
+
+	if sprite and sprite.hframes == 6:
+		if attack_anim_timer > 0.0:
+			attack_anim_timer = maxf(0.0, attack_anim_timer - delta)
+			var p: float = 1.0 - (attack_anim_timer / 0.42)
+			sprite.frame = 6 + clampi(int(p * 6.0), 0, 5)
+		else:
+			anim_timer += delta * 9.0
+			sprite.frame = int(anim_timer) % 6
 
 	queue_redraw()
 

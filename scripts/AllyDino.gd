@@ -16,6 +16,8 @@ var is_ko: bool = false
 var shield_timer: float = 0.0
 
 var sprite: Sprite2D
+var anim_timer: float = 0.0
+var attack_anim_timer: float = 0.0
 var main_ref: Node = null
 
 func setup(p_dino_id: String, p_cell: Vector2i, p_main: Node) -> void:
@@ -34,10 +36,13 @@ func setup(p_dino_id: String, p_cell: Vector2i, p_main: Node) -> void:
 func _ready() -> void:
 	var data: Dictionary = GameData.DINOS[dino_id]
 	sprite = Sprite2D.new()
-	if ResourceLoader.exists(data["sprite_path"]):
-		sprite.texture = load(data["sprite_path"])
-	sprite.scale = Vector2(0.48, 0.48)
-	sprite.position = Vector2(0, -16)
+	if ResourceLoader.exists(data["sheet_path"]):
+		sprite.texture = load(data["sheet_path"])
+		sprite.hframes = 6
+		sprite.vframes = 2
+		sprite.frame = 0
+	sprite.scale = Vector2(0.50, 0.50)
+	sprite.position = Vector2(0, -18)
 	add_child(sprite)
 
 func revive_for_prep() -> void:
@@ -66,28 +71,47 @@ func _process(delta: float) -> void:
 	if skill_timer <= 0.0:
 		if _try_cast_skill(dmg_mult):
 			skill_timer = skill_cd
+			attack_anim_timer = 0.48
 
 	if attack_timer <= 0.0:
 		var target = main_ref.find_nearest_enemy(position, attack_range)
 		if target != null:
 			attack_timer = attack_cd
+			attack_anim_timer = 0.42
 			if sprite:
 				sprite.flip_h = target.position.x < position.x
 			var dealt: float = attack_damage * dmg_mult
 			if dino_id == "spinosaurus" and target.hp < target.max_hp * 0.4:
 				dealt *= 1.25
 			target.take_damage(dealt)
-			if dino_id == "therizinosaurus":
+			if dino_id == "dilophosaurus":
 				target.apply_poison(9.0, 3.0)
 			elif dino_id == "pachycephalosaurus":
 				target.apply_knockback(position, 24.0)
 			main_ref.spawn_fx(target.position, GameData.DINOS[dino_id]["color"], 20.0)
+
+	if sprite and sprite.hframes == 6:
+		if attack_anim_timer > 0.0:
+			attack_anim_timer = maxf(0.0, attack_anim_timer - delta)
+			var p: float = 1.0 - (attack_anim_timer / 0.48)
+			sprite.frame = 6 + clampi(int(p * 6.0), 0, 5)
+		else:
+			anim_timer += delta * 5.0
+			sprite.frame = int(anim_timer) % 6
 
 	queue_redraw()
 
 func _try_cast_skill(dmg_mult: float) -> bool:
 	var target = main_ref.find_nearest_enemy(position, maxf(attack_range, 160.0))
 	match dino_id:
+		"dilophosaurus":
+			if target == null: return false
+			for e in main_ref.get_enemies_in_radius(target.position, 85.0):
+				e.take_damage(attack_damage * 1.45 * dmg_mult)
+				e.apply_poison(12.0, 3.5)
+				e.apply_slow(2.2)
+			main_ref.spawn_fx(target.position, Color(0.75, 0.35, 0.92), 85.0, true)
+			return true
 		"pachycephalosaurus":
 			if target == null: return false
 			for e in main_ref.get_enemies_in_radius(target.position, 75.0):
@@ -96,18 +120,10 @@ func _try_cast_skill(dmg_mult: float) -> bool:
 				e.apply_knockback(position, 34.0)
 			main_ref.spawn_fx(target.position, Color(1.0, 0.65, 0.2), 75.0, true)
 			return true
-		"maiasaura":
-			main_ref.heal_allies_in_radius(position, 190.0, 32.0)
-			main_ref.heal_core(12.0)
-			main_ref.spawn_fx(position, Color(0.95, 0.78, 0.42), 140.0, true)
-			return true
-		"therizinosaurus":
-			if target == null: return false
-			for e in main_ref.get_enemies_in_radius(target.position, 85.0):
-				e.take_damage(attack_damage * 1.6 * dmg_mult)
-				e.apply_poison(12.0, 3.5)
-				e.apply_slow(2.2)
-			main_ref.spawn_fx(target.position, Color(0.85, 0.75, 0.25), 85.0, true)
+		"brachiosaurus":
+			main_ref.heal_allies_in_radius(position, 200.0, 36.0)
+			main_ref.heal_core(15.0)
+			main_ref.spawn_fx(position, Color(0.38, 0.85, 0.68), 150.0, true)
 			return true
 		"triceratops":
 			main_ref.shield_allies_in_radius(position, 175.0, 4.0)
