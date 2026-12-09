@@ -1,8 +1,8 @@
 extends Node2D
 
 ## Main 2.5D Isometric game controller:
-## Isometric diamond grid, Y-sorted entities, Prep/Combat phases,
-## Tower & Dino placement, Wave spawning, Boss recruitment, and Storybook HUD.
+## Post-human Hsinchu prehistoric ruins aesthetic, Y-sorted entities,
+## icon-rich HUD cards, Core/Starter HP bars, and Boss Recruitment modal.
 
 const StarterDinoScript = preload("res://scripts/StarterDino.gd")
 const EnemyDinoScript = preload("res://scripts/EnemyDino.gd")
@@ -40,14 +40,18 @@ var core_node: Node2D
 
 var lbl_round: Label
 var lbl_phase: Label
-var lbl_resources: Label
+var lbl_wood: Label
+var lbl_ore: Label
+var pb_core_hp: ProgressBar
 var lbl_core_hp: Label
+var pb_starter_hp: ProgressBar
 var lbl_starter_status: Label
 var lbl_hint: Label
 var btn_start_wave: Button
 var build_list_vbox: VBoxContainer
 var dino_list_vbox: VBoxContainer
 var modal_panel: PanelContainer
+var modal_portrait: TextureRect
 var modal_title: Label
 var modal_body: Label
 var modal_btn: Button
@@ -79,6 +83,7 @@ func _build_scene_layers() -> void:
 
 	fx_layer = Node2D.new()
 	add_child(fx_layer)
+	_spawn_hsinchu_wind_particles()
 
 	starter_dino = StarterDinoScript.new()
 	starter_dino.main_ref = self
@@ -87,12 +92,28 @@ func _build_scene_layers() -> void:
 	starter_dino.dash_cd_changed.connect(_on_starter_dash_changed)
 	entities_layer.add_child(starter_dino)
 
+func _spawn_hsinchu_wind_particles() -> void:
+	var wind := CPUParticles2D.new()
+	wind.position = Vector2(180, 360)
+	wind.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	wind.emission_rect_extents = Vector2(40, 320)
+	wind.direction = Vector2(1.0, 0.18)
+	wind.spread = 10.0
+	wind.gravity = Vector2(0, 4)
+	wind.initial_velocity_min = 65.0
+	wind.initial_velocity_max = 120.0
+	wind.scale_amount_min = 2.0
+	wind.scale_amount_max = 4.0
+	wind.color = Color(0.75, 0.92, 0.62, 0.35)
+	wind.lifetime = 8.0
+	wind.amount = 28
+	fx_layer.add_child(wind)
+
 func _populate_iso_ground() -> void:
 	var tex_grass: Texture2D = load("res://assets/sprites_25d/tile_grass.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_grass.png") else null
 	var tex_dirt: Texture2D = load("res://assets/sprites_25d/tile_dirt.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_dirt.png") else null
 	var tex_stone: Texture2D = load("res://assets/sprites_25d/tile_stone.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_stone.png") else null
 
-	# Draw isometric tiles back-to-front by (x + y)
 	for sum_xy in range(GameData.GRID_SIZE * 2 - 1):
 		for x in range(GameData.GRID_SIZE):
 			var y: int = sum_xy - x
@@ -113,7 +134,6 @@ func _populate_iso_ground() -> void:
 				spr.scale = Vector2(s, s)
 			ground_layer.add_child(spr)
 
-	# Decorative outer jungle props outside the diamond
 	var props := [
 		{"tex": "res://assets/sprites_25d/prop_palm.png", "pos": Vector2(265, 165), "scale": 0.72},
 		{"tex": "res://assets/sprites_25d/prop_pine.png", "pos": Vector2(1015, 170), "scale": 0.75},
@@ -134,38 +154,121 @@ func _build_hud() -> void:
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 
+	# --- TOP COMMAND BANNER ---
 	var top_bar := PanelContainer.new()
 	top_bar.position = Vector2(0, 0)
-	top_bar.size = Vector2(1280, 54)
+	top_bar.size = Vector2(1280, 58)
+	var top_sb := StyleBoxFlat.new()
+	top_sb.bg_color = Color(0.07, 0.10, 0.09, 0.96)
+	top_sb.border_width_bottom = 3
+	top_sb.border_color = Color(0.36, 0.72, 0.52, 0.9)
+	top_sb.content_margin_left = 14.0
+	top_sb.content_margin_right = 14.0
+	top_sb.content_margin_top = 6.0
+	top_sb.content_margin_bottom = 6.0
+	top_bar.add_theme_stylebox_override("panel", top_sb)
 	canvas.add_child(top_bar)
 
 	var top_hbox := HBoxContainer.new()
-	top_hbox.add_theme_constant_override("separation", 24)
+	top_hbox.add_theme_constant_override("separation", 18)
 	top_bar.add_child(top_hbox)
 
+	var title_box := VBoxContainer.new()
+	title_box.add_theme_constant_override("separation", 0)
+	top_hbox.add_child(title_box)
+
+	var lbl_world := Label.new()
+	lbl_world.text = "新竹遺址 · 龍族復興紀元"
+	lbl_world.add_theme_font_size_override("font_size", 12)
+	lbl_world.modulate = Color(0.65, 0.85, 0.72)
+	title_box.add_child(lbl_world)
+
 	lbl_round = Label.new()
-	lbl_round.add_theme_font_size_override("font_size", 20)
-	top_hbox.add_child(lbl_round)
+	lbl_round.add_theme_font_size_override("font_size", 19)
+	lbl_round.modulate = Color(0.98, 0.86, 0.52)
+	title_box.add_child(lbl_round)
 
 	lbl_phase = Label.new()
-	lbl_phase.add_theme_font_size_override("font_size", 18)
+	lbl_phase.add_theme_font_size_override("font_size", 17)
+	lbl_phase.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top_hbox.add_child(lbl_phase)
 
-	lbl_resources = Label.new()
-	lbl_resources.add_theme_font_size_override("font_size", 18)
-	top_hbox.add_child(lbl_resources)
+	# Wood & Ore with icons
+	var res_hbox := HBoxContainer.new()
+	res_hbox.add_theme_constant_override("separation", 10)
+	top_hbox.add_child(res_hbox)
+
+	if ResourceLoader.exists("res://assets/sprites_25d/res_wood.png"):
+		var w_icon := TextureRect.new()
+		w_icon.texture = load("res://assets/sprites_25d/res_wood.png")
+		w_icon.custom_minimum_size = Vector2(28, 28)
+		w_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		w_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		res_hbox.add_child(w_icon)
+	lbl_wood = Label.new()
+	lbl_wood.add_theme_font_size_override("font_size", 17)
+	lbl_wood.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl_wood.modulate = Color(0.95, 0.80, 0.55)
+	res_hbox.add_child(lbl_wood)
+
+	if ResourceLoader.exists("res://assets/sprites_25d/res_ore.png"):
+		var o_icon := TextureRect.new()
+		o_icon.texture = load("res://assets/sprites_25d/res_ore.png")
+		o_icon.custom_minimum_size = Vector2(28, 28)
+		o_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		o_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		res_hbox.add_child(o_icon)
+	lbl_ore = Label.new()
+	lbl_ore.add_theme_font_size_override("font_size", 17)
+	lbl_ore.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl_ore.modulate = Color(0.62, 0.88, 1.0)
+	res_hbox.add_child(lbl_ore)
+
+	# Core HP ProgressBar
+	var core_box := VBoxContainer.new()
+	core_box.custom_minimum_size = Vector2(210, 0)
+	core_box.add_theme_constant_override("separation", 2)
+	top_hbox.add_child(core_box)
 
 	lbl_core_hp = Label.new()
-	lbl_core_hp.add_theme_font_size_override("font_size", 18)
-	top_hbox.add_child(lbl_core_hp)
+	lbl_core_hp.add_theme_font_size_override("font_size", 13)
+	core_box.add_child(lbl_core_hp)
+
+	pb_core_hp = ProgressBar.new()
+	pb_core_hp.custom_minimum_size = Vector2(210, 14)
+	pb_core_hp.max_value = GameData.CORE_MAX_HP
+	pb_core_hp.value = GameData.CORE_MAX_HP
+	pb_core_hp.show_percentage = false
+	core_box.add_child(pb_core_hp)
+
+	# Starter Dino HP ProgressBar
+	var st_box := VBoxContainer.new()
+	st_box.custom_minimum_size = Vector2(185, 0)
+	st_box.add_theme_constant_override("separation", 2)
+	top_hbox.add_child(st_box)
 
 	lbl_starter_status = Label.new()
-	lbl_starter_status.add_theme_font_size_override("font_size", 15)
-	top_hbox.add_child(lbl_starter_status)
+	lbl_starter_status.add_theme_font_size_override("font_size", 13)
+	st_box.add_child(lbl_starter_status)
 
+	pb_starter_hp = ProgressBar.new()
+	pb_starter_hp.custom_minimum_size = Vector2(185, 14)
+	pb_starter_hp.max_value = 190.0
+	pb_starter_hp.value = 190.0
+	pb_starter_hp.show_percentage = false
+	var st_fill := StyleBoxFlat.new()
+	st_fill.bg_color = Color(0.28, 0.78, 0.88, 1)
+	st_fill.corner_radius_top_left = 4
+	st_fill.corner_radius_top_right = 4
+	st_fill.corner_radius_bottom_left = 4
+	st_fill.corner_radius_bottom_right = 4
+	pb_starter_hp.add_theme_stylebox_override("fill", st_fill)
+	st_box.add_child(pb_starter_hp)
+
+	# --- LEFT PANEL: 遺跡防禦工事 ---
 	var left_panel := PanelContainer.new()
-	left_panel.position = Vector2(8, 62)
-	left_panel.size = Vector2(204, 616)
+	left_panel.position = Vector2(8, 66)
+	left_panel.size = Vector2(218, 610)
 	canvas.add_child(left_panel)
 
 	var left_vbox := VBoxContainer.new()
@@ -173,16 +276,24 @@ func _build_hud() -> void:
 	left_panel.add_child(left_vbox)
 
 	var build_title := Label.new()
-	build_title.text = "固定式武器建造"
+	build_title.text = "遺跡防禦工事"
 	build_title.add_theme_font_size_override("font_size", 18)
+	build_title.modulate = Color(0.96, 0.82, 0.45)
 	left_vbox.add_child(build_title)
 
+	var build_sub := Label.new()
+	build_sub.text = "竹科殘骸 × 龍族鍛造武器"
+	build_sub.add_theme_font_size_override("font_size", 12)
+	build_sub.modulate = Color(0.62, 0.78, 0.68)
+	left_vbox.add_child(build_sub)
+
 	build_list_vbox = VBoxContainer.new()
-	build_list_vbox.add_theme_constant_override("separation", 6)
+	build_list_vbox.add_theme_constant_override("separation", 7)
 	left_vbox.add_child(build_list_vbox)
 
 	var btn_sell := Button.new()
-	btn_sell.text = "拆除武器 (退還70%)"
+	btn_sell.text = "拆除工事 (退還 70% 素材)"
+	btn_sell.custom_minimum_size = Vector2(0, 36)
 	btn_sell.pressed.connect(func(): _select_tool("sell"))
 	left_vbox.add_child(btn_sell)
 
@@ -191,14 +302,27 @@ func _build_hud() -> void:
 	left_vbox.add_child(spacer)
 
 	btn_start_wave = Button.new()
-	btn_start_wave.custom_minimum_size = Vector2(0, 52)
-	btn_start_wave.add_theme_font_size_override("font_size", 18)
+	btn_start_wave.custom_minimum_size = Vector2(0, 54)
+	btn_start_wave.add_theme_font_size_override("font_size", 17)
+	var cta_sb := StyleBoxFlat.new()
+	cta_sb.bg_color = Color(0.18, 0.46, 0.30, 1)
+	cta_sb.border_width_left = 2
+	cta_sb.border_width_top = 2
+	cta_sb.border_width_right = 2
+	cta_sb.border_width_bottom = 3
+	cta_sb.border_color = Color(0.95, 0.78, 0.35, 1)
+	cta_sb.corner_radius_top_left = 10
+	cta_sb.corner_radius_top_right = 10
+	cta_sb.corner_radius_bottom_left = 10
+	cta_sb.corner_radius_bottom_right = 10
+	btn_start_wave.add_theme_stylebox_override("normal", cta_sb)
 	btn_start_wave.pressed.connect(_start_combat_wave)
 	left_vbox.add_child(btn_start_wave)
 
+	# --- RIGHT PANEL: 新竹龍族軍團 ---
 	var right_panel := PanelContainer.new()
-	right_panel.position = Vector2(1068, 62)
-	right_panel.size = Vector2(204, 616)
+	right_panel.position = Vector2(1054, 66)
+	right_panel.size = Vector2(218, 610)
 	canvas.add_child(right_panel)
 
 	var right_vbox := VBoxContainer.new()
@@ -206,9 +330,16 @@ func _build_hud() -> void:
 	right_panel.add_child(right_vbox)
 
 	var dino_title := Label.new()
-	dino_title.text = "恐龍軍團 (點擊佈陣)"
-	dino_title.add_theme_font_size_override("font_size", 17)
+	dino_title.text = "新竹龍族軍團"
+	dino_title.add_theme_font_size_override("font_size", 18)
+	dino_title.modulate = Color(0.55, 0.92, 0.72)
 	right_vbox.add_child(dino_title)
+
+	var dino_sub := Label.new()
+	dino_sub.text = "點擊夥伴卡片後於菱格佈陣"
+	dino_sub.add_theme_font_size_override("font_size", 12)
+	dino_sub.modulate = Color(0.65, 0.78, 0.70)
+	right_vbox.add_child(dino_sub)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -216,19 +347,26 @@ func _build_hud() -> void:
 
 	dino_list_vbox = VBoxContainer.new()
 	dino_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dino_list_vbox.add_theme_constant_override("separation", 6)
+	dino_list_vbox.add_theme_constant_override("separation", 7)
 	scroll.add_child(dino_list_vbox)
 
-	lbl_hint = Label.new()
-	lbl_hint.position = Vector2(220, 682)
-	lbl_hint.size = Vector2(840, 32)
-	lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_hint.add_theme_font_size_override("font_size", 15)
-	canvas.add_child(lbl_hint)
+	# --- BOTTOM HINT PILL ---
+	var hint_panel := PanelContainer.new()
+	hint_panel.position = Vector2(236, 678)
+	hint_panel.size = Vector2(808, 36)
+	canvas.add_child(hint_panel)
 
+	lbl_hint = Label.new()
+	lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl_hint.add_theme_font_size_override("font_size", 14)
+	lbl_hint.modulate = Color(0.92, 0.90, 0.80)
+	hint_panel.add_child(lbl_hint)
+
+	# --- MODAL POPUP (Boss Recruited / Victory / Defeat) ---
 	modal_panel = PanelContainer.new()
-	modal_panel.position = Vector2(360, 190)
-	modal_panel.size = Vector2(560, 300)
+	modal_panel.position = Vector2(330, 175)
+	modal_panel.size = Vector2(620, 320)
 	modal_panel.visible = false
 	canvas.add_child(modal_panel)
 
@@ -238,17 +376,30 @@ func _build_hud() -> void:
 
 	modal_title = Label.new()
 	modal_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	modal_title.add_theme_font_size_override("font_size", 24)
+	modal_title.add_theme_font_size_override("font_size", 22)
+	modal_title.modulate = Color(0.98, 0.84, 0.45)
 	m_vbox.add_child(modal_title)
+
+	var m_hbox := HBoxContainer.new()
+	m_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	m_hbox.add_theme_constant_override("separation", 16)
+	m_vbox.add_child(m_hbox)
+
+	modal_portrait = TextureRect.new()
+	modal_portrait.custom_minimum_size = Vector2(110, 110)
+	modal_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	modal_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	m_hbox.add_child(modal_portrait)
 
 	modal_body = Label.new()
 	modal_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	modal_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	modal_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	modal_body.add_theme_font_size_override("font_size", 16)
-	m_vbox.add_child(modal_body)
+	modal_body.add_theme_font_size_override("font_size", 15)
+	m_hbox.add_child(modal_body)
 
 	modal_btn = Button.new()
-	modal_btn.custom_minimum_size = Vector2(0, 44)
+	modal_btn.custom_minimum_size = Vector2(0, 46)
 	modal_btn.add_theme_font_size_override("font_size", 18)
 	modal_btn.pressed.connect(_on_modal_btn_pressed)
 	m_vbox.add_child(modal_btn)
@@ -293,22 +444,24 @@ func _enter_prep_phase() -> void:
 	queue_redraw()
 
 func _refresh_ui() -> void:
-	lbl_round.text = "第 %d / 10 回合" % current_round
+	lbl_round.text = "第 %d / 10 波" % current_round
 	if current_phase == GameData.Phase.PREP:
-		lbl_phase.text = "[備戰階段]"
-		lbl_phase.modulate = Color(0.55, 0.95, 0.65)
+		lbl_phase.text = "【備戰整頓】"
+		lbl_phase.modulate = Color(0.45, 0.95, 0.65)
 		btn_start_wave.disabled = false
-		btn_start_wave.text = "開始第 %d 波攻勢" % current_round
-		lbl_hint.text = "左鍵：建造武器或放置恐龍 | 右鍵：拆除/收回 | 選好陣容後按左側開始戰鬥"
+		btn_start_wave.text = "吹響號角 · 迎戰第 %d 波" % current_round
+		lbl_hint.text = "左鍵：建造工事或佈陣恐龍  |  右鍵：拆除/收回  |  部署完成後點擊左側開戰"
 	elif current_phase == GameData.Phase.COMBAT:
-		lbl_phase.text = "[戰鬥守衛中]"
-		lbl_phase.modulate = Color(1.0, 0.55, 0.42)
+		lbl_phase.text = "【九降風來襲 · 守衛戰】"
+		lbl_phase.modulate = Color(1.0, 0.48, 0.38)
 		btn_start_wave.disabled = true
-		btn_start_wave.text = "戰鬥進行中..."
-		lbl_hint.text = "WASD 操控迅猛龍採集外圍限時素材！Space 衝刺加速！回合結束未採集素材會消失！"
+		btn_start_wave.text = "龍群交戰中..."
+		lbl_hint.text = "WASD 操控迅猛龍奔赴外圍搶收限時木材/礦石！Space 疾風衝刺！回合結束未採素材將消失！"
 
-	lbl_resources.text = "木材: %d  |  礦石: %d" % [wood, ore]
-	lbl_core_hp.text = "家園核心 HP: %d/%d" % [ceili(core_hp), int(GameData.CORE_MAX_HP)]
+	lbl_wood.text = "%d" % wood
+	lbl_ore.text = "%d" % ore
+	lbl_core_hp.text = "龍巢核心 HP: %d / %d" % [ceili(core_hp), int(GameData.CORE_MAX_HP)]
+	pb_core_hp.value = core_hp
 	_rebuild_build_buttons()
 	_rebuild_dino_buttons()
 
@@ -318,38 +471,122 @@ func _rebuild_build_buttons() -> void:
 	for tid in ["crossbow", "catapult", "barricade", "totem"]:
 		var td: Dictionary = GameData.TOWERS[tid]
 		var btn := Button.new()
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.text = "%s\n木:%d 礦:%d - %s" % [td["name_zh"], td["wood"], td["ore"], td["desc_zh"]]
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.custom_minimum_size = Vector2(0, 78)
 		btn.disabled = (current_phase != GameData.Phase.PREP)
 		if selected_tool == "tower:" + tid:
-			btn.modulate = Color(0.75, 1.0, 0.78)
+			btn.modulate = Color(0.85, 1.0, 0.85)
 		btn.pressed.connect(func(): _select_tool("tower:" + tid))
+
+		var hbox := HBoxContainer.new()
+		hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_theme_constant_override("separation", 8)
+		btn.add_child(hbox)
+
+		if ResourceLoader.exists(td["sprite_path"]):
+			var icon := TextureRect.new()
+			icon.texture = load(td["sprite_path"])
+			icon.custom_minimum_size = Vector2(44, 44)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hbox.add_child(icon)
+
+		var txt_vbox := VBoxContainer.new()
+		txt_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		txt_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_vbox.add_theme_constant_override("separation", 1)
+		hbox.add_child(txt_vbox)
+
+		var lbl_name := Label.new()
+		lbl_name.text = "%s  (木%d / 礦%d)" % [td["name_zh"], td["wood"], td["ore"]]
+		lbl_name.add_theme_font_size_override("font_size", 13)
+		lbl_name.modulate = Color(0.98, 0.84, 0.45)
+		lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_vbox.add_child(lbl_name)
+
+		var lbl_desc := Label.new()
+		lbl_desc.text = td["desc_zh"]
+		lbl_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl_desc.add_theme_font_size_override("font_size", 11)
+		lbl_desc.modulate = Color(0.84, 0.88, 0.82)
+		lbl_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_vbox.add_child(lbl_desc)
+
 		build_list_vbox.add_child(btn)
 
 func _rebuild_dino_buttons() -> void:
 	for c in dino_list_vbox.get_children():
 		c.queue_free()
 
+	# Starter Dino card
 	var st: Dictionary = GameData.DINOS["velociraptor"]
+	var st_card := PanelContainer.new()
+	dino_list_vbox.add_child(st_card)
+	var st_hbox := HBoxContainer.new()
+	st_hbox.add_theme_constant_override("separation", 8)
+	st_card.add_child(st_hbox)
+	if ResourceLoader.exists(st["sprite_path"]):
+		var st_icon := TextureRect.new()
+		st_icon.texture = load(st["sprite_path"])
+		st_icon.custom_minimum_size = Vector2(42, 42)
+		st_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		st_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		st_hbox.add_child(st_icon)
 	var st_lbl := Label.new()
-	st_lbl.text = "★ %s (最初恐龍)\n戰鬥中 WASD 操控採集\n特性：%s" % [st["name_zh"], st["trait_zh"]]
+	st_lbl.text = "★ %s [最初夥伴]\nWASD 採集 / Space 衝刺" % st["name_zh"]
 	st_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	st_lbl.add_theme_font_size_override("font_size", 13)
-	dino_list_vbox.add_child(st_lbl)
+	st_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	st_lbl.add_theme_font_size_override("font_size", 12)
+	st_lbl.modulate = Color(0.68, 0.96, 0.82)
+	st_hbox.add_child(st_lbl)
 
 	for did in recruited_dinos:
 		var dd: Dictionary = GameData.DINOS[did]
 		var is_placed := _is_dino_placed(did)
 		var btn := Button.new()
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var status_str := "[已佈陣]" if is_placed else "[待命]"
-		btn.text = "%s %s\n%s\n技:%s" % [dd["name_zh"], status_str, dd["trait_zh"].split("：")[0], dd["skill_zh"].split("：")[0]]
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.custom_minimum_size = Vector2(0, 74)
 		btn.disabled = (current_phase != GameData.Phase.PREP)
 		if selected_tool == "dino:" + did:
-			btn.modulate = Color(0.75, 0.92, 1.0)
+			btn.modulate = Color(0.82, 0.95, 1.0)
 		btn.pressed.connect(func(): _select_tool("dino:" + did))
+
+		var hbox := HBoxContainer.new()
+		hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_theme_constant_override("separation", 8)
+		btn.add_child(hbox)
+
+		if ResourceLoader.exists(dd["sprite_path"]):
+			var icon := TextureRect.new()
+			icon.texture = load(dd["sprite_path"])
+			icon.custom_minimum_size = Vector2(44, 44)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hbox.add_child(icon)
+
+		var txt_vbox := VBoxContainer.new()
+		txt_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		txt_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_vbox.add_theme_constant_override("separation", 1)
+		hbox.add_child(txt_vbox)
+
+		var status_str := "[已駐守]" if is_placed else "[待命]"
+		var lbl_name := Label.new()
+		lbl_name.text = "%s %s" % [dd["name_zh"], status_str]
+		lbl_name.add_theme_font_size_override("font_size", 13)
+		lbl_name.modulate = Color(0.55, 0.95, 0.72) if is_placed else Color(0.98, 0.85, 0.5)
+		lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_vbox.add_child(lbl_name)
+
+		var lbl_skill := Label.new()
+		lbl_skill.text = "%s\n技:%s" % [dd["trait_zh"].split("：")[0], dd["skill_zh"].split("：")[0]]
+		lbl_skill.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl_skill.add_theme_font_size_override("font_size", 11)
+		lbl_skill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_vbox.add_child(lbl_skill)
+
 		dino_list_vbox.add_child(btn)
 
 func _is_dino_placed(dino_id: String) -> bool:
@@ -553,7 +790,8 @@ func _on_resource_collected(res_type: String, amount: int) -> void:
 	else:
 		ore += amount
 		spawn_fx(starter_dino.position, Color(0.35, 0.85, 1.0), 32.0)
-	lbl_resources.text = "木材: %d  |  礦石: %d" % [wood, ore]
+	lbl_wood.text = "%d" % wood
+	lbl_ore.text = "%d" % ore
 
 func _on_enemy_died(enemy: Node2D) -> void:
 	active_enemies.erase(enemy)
@@ -572,18 +810,21 @@ func _on_wave_cleared() -> void:
 	if not recruited_dinos.has(boss_id):
 		recruited_dinos.append(boss_id)
 	var bd: Dictionary = GameData.DINOS[boss_id]
+	if ResourceLoader.exists(bd["sprite_path"]):
+		modal_portrait.texture = load(bd["sprite_path"])
+		modal_portrait.visible = true
 
 	if current_round >= 10:
 		current_phase = GameData.Phase.VICTORY
-		modal_title.text = "勝利！成功守衛恐龍家園！"
-		modal_body.text = "你成功撐過了全部 10 回合攻勢，並收編了終極霸主【%s】！\n全 11 種恐龍已全數齊聚於你的麾下。" % bd["name_zh"]
-		modal_btn.text = "再玩一局"
+		modal_title.text = "新竹龍巢大捷！全 11 恐龍齊聚！"
+		modal_body.text = "你成功守住了人類遺跡上的恐龍家園，擊敗並收編了終極霸主【%s】！\n新竹的九降風吹過重生的叢林，恐龍紀元正式開啟！" % bd["name_zh"]
+		modal_btn.text = "開啟新紀元（再玩一局）"
 		modal_panel.visible = true
 	else:
 		current_phase = GameData.Phase.PREP
-		modal_title.text = "第 %d 回合守衛成功！收編頭目：【%s】" % [current_round, bd["name_zh"]]
-		modal_body.text = "%s\n\n被動特性：%s\n主動技能：%s\n\n下一回合備戰階段已準備就緒，可在右側恐龍軍團選擇並佈陣！" % [bd["role_zh"], bd["trait_zh"], bd["skill_zh"]]
-		modal_btn.text = "進入第 %d 回合備戰" % (current_round + 1)
+		modal_title.text = "第 %d 波守衛成功！收編頭目：【%s】" % [current_round, bd["name_zh"]]
+		modal_body.text = "%s\n\n被動特性：%s\n主動技能：%s\n\n已加入右側【新竹龍族軍團】，下一回合即可佈陣助戰！" % [bd["role_zh"], bd["trait_zh"], bd["skill_zh"]]
+		modal_btn.text = "整頓防線 · 進入第 %d 波備戰" % (current_round + 1)
 		modal_panel.visible = true
 		current_round += 1
 		_enter_prep_phase()
@@ -597,18 +838,21 @@ func damage_core(amount: float) -> void:
 	if current_phase != GameData.Phase.COMBAT:
 		return
 	core_hp = maxf(0.0, core_hp - amount)
-	lbl_core_hp.text = "家園核心 HP: %d/%d" % [ceili(core_hp), int(GameData.CORE_MAX_HP)]
+	lbl_core_hp.text = "龍巢核心 HP: %d / %d" % [ceili(core_hp), int(GameData.CORE_MAX_HP)]
+	pb_core_hp.value = core_hp
 	queue_redraw()
 	if core_hp <= 0.0:
 		current_phase = GameData.Phase.DEFEAT
-		modal_title.text = "家園陷落..."
-		modal_body.text = "家園核心在第 %d 回合被摧毀了。\n調整固定式武器配置與恐龍防線，再次挑戰吧！" % current_round
-		modal_btn.text = "重新開始"
+		modal_portrait.visible = false
+		modal_title.text = "新竹龍巢防線失守..."
+		modal_body.text = "龍巢核心在第 %d 波攻勢下崩塌了。\n重新規劃竹科遺跡工事與恐龍防線，再次守衛家園吧！" % current_round
+		modal_btn.text = "重整旗鼓（重新開始）"
 		modal_panel.visible = true
 
 func heal_core(amount: float) -> void:
 	core_hp = minf(GameData.CORE_MAX_HP, core_hp + amount)
-	lbl_core_hp.text = "家園核心 HP: %d/%d" % [ceili(core_hp), int(GameData.CORE_MAX_HP)]
+	lbl_core_hp.text = "龍巢核心 HP: %d / %d" % [ceili(core_hp), int(GameData.CORE_MAX_HP)]
+	pb_core_hp.value = core_hp
 	queue_redraw()
 
 func find_nearest_enemy(pos: Vector2, max_range: float) -> Node2D:
@@ -713,15 +957,22 @@ func spawn_fx(pos: Vector2, col: Color, radius: float, filled: bool = false) -> 
 
 func _on_starter_hp_changed(hp: float, max_hp: float) -> void:
 	if lbl_starter_status and not starter_dino.is_resting:
-		lbl_starter_status.text = "迅猛龍 HP:%d/%d" % [ceili(hp), int(max_hp)]
+		lbl_starter_status.text = "迅猛龍 HP: %d / %d" % [ceili(hp), int(max_hp)]
+	if pb_starter_hp:
+		pb_starter_hp.max_value = max_hp
+		pb_starter_hp.value = hp
 
 func _on_starter_rest_changed(is_resting: bool, remaining: float) -> void:
 	if not lbl_starter_status:
 		return
 	if is_resting:
 		lbl_starter_status.text = "迅猛龍休養中 (%.1fs)" % remaining
+		if pb_starter_hp:
+			pb_starter_hp.value = 0
 	else:
-		lbl_starter_status.text = "迅猛龍 HP:%d/%d" % [ceili(starter_dino.hp), int(starter_dino.max_hp)]
+		lbl_starter_status.text = "迅猛龍 HP: %d / %d" % [ceili(starter_dino.hp), int(starter_dino.max_hp)]
+		if pb_starter_hp:
+			pb_starter_hp.value = starter_dino.hp
 
 func _on_starter_dash_changed(_remaining: float, _max_cd: float) -> void:
 	pass
@@ -737,10 +988,9 @@ func _iso_diamond_points(center: Vector2) -> PackedVector2Array:
 	])
 
 func _draw() -> void:
-	# Warm prehistoric jungle backdrop
-	draw_rect(Rect2(0, 0, 1280, 720), Color(0.15, 0.22, 0.16))
+	# Overgrown post-human Hsinchu jungle slate backdrop
+	draw_rect(Rect2(0, 0, 1280, 720), Color(0.11, 0.16, 0.13))
 
-	# Draw buildable diamond outlines during PREP
 	if current_phase == GameData.Phase.PREP:
 		for x in range(GameData.GRID_SIZE):
 			for y in range(GameData.GRID_SIZE):
@@ -754,7 +1004,6 @@ func _draw() -> void:
 			draw_colored_polygon(h_pts, Color(1.0, 0.92, 0.45, 0.32))
 			draw_polyline(PackedVector2Array([h_pts[0], h_pts[1], h_pts[2], h_pts[3], h_pts[0]]), Color(1.0, 0.92, 0.45, 0.95), 2.5)
 
-	# Core HP Bar
 	var core_pos := GameData.cell_to_world(GameData.CORE_CELL)
 	var ratio: float = clampf(core_hp / GameData.CORE_MAX_HP, 0.0, 1.0)
 	draw_rect(Rect2(core_pos.x - 32.0, core_pos.y - 54.0, 64.0, 6.0), Color(0.08, 0.06, 0.05, 0.9))
