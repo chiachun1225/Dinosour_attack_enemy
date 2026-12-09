@@ -81,8 +81,8 @@ func _build_scene_layers() -> void:
 	var core_sprite := Sprite2D.new()
 	if ResourceLoader.exists("res://assets/sprites_25d/homeland_core.png"):
 		core_sprite.texture = load("res://assets/sprites_25d/homeland_core.png")
-	core_sprite.scale = Vector2(0.65, 0.65)
-	core_sprite.position = Vector2(0, -18)
+	core_sprite.scale = Vector2(0.45, 0.45)
+	core_sprite.position = Vector2(0, -34)
 	core_node.add_child(core_sprite)
 	entities_layer.add_child(core_node)
 
@@ -1111,5 +1111,5 @@ func _draw() -> void:
 
 	var core_pos := GameData.cell_to_world(GameData.CORE_CELL)
 	var ratio: float = clampf(core_hp / GameData.CORE_MAX_HP, 0.0, 1.0)
-	draw_rect(Rect2(core_pos.x - 32.0, core_pos.y - 54.0, 64.0, 6.0), Color(0.08, 0.06, 0.05, 0.9))
-	draw_rect(Rect2(core_pos.x - 32.0, core_pos.y - 54.0, 64.0 * ratio, 6.0), Color(0.32, 0.95, 0.48))
+	draw_rect(Rect2(core_pos.x - 36.0, core_pos.y - 92.0, 72.0, 6.0), Color(0.08, 0.06, 0.05, 0.9))
+	draw_rect(Rect2(core_pos.x - 36.0, core_pos.y - 92.0, 72.0 * ratio, 6.0), Color(0.32, 0.95, 0.48))
