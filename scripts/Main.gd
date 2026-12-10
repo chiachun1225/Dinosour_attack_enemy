@@ -131,6 +131,7 @@ func _populate_iso_ground() -> void:
 	var tex_sidewalk: Texture2D = load("res://assets/sprites_25d/tile_sidewalk.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_sidewalk.png") else null
 	var tex_water: Texture2D = load("res://assets/sprites_25d/tile_water.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_water.png") else null
 	var tex_sand: Texture2D = load("res://assets/sprites_25d/tile_sand.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_sand.png") else null
+	var tex_rubble: Texture2D = load("res://assets/sprites_25d/tile_rubble.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_rubble.png") else null
 
 	# Extended boundless isometric world (-12..24) filling the entire viewport edge-to-edge
 	var outer_min: int = -12
@@ -146,7 +147,7 @@ func _populate_iso_ground() -> void:
 
 			var c := Vector2i(x, y)
 			var spr := Sprite2D.new()
-			spr.texture = _pick_biome_tile(c, biome, tex_grass, tex_dirt, tex_stone, tex_asphalt, tex_asphalt_moss, tex_railway, tex_sidewalk, tex_water, tex_sand)
+			spr.texture = _pick_biome_tile(c, biome, tex_grass, tex_dirt, tex_stone, tex_asphalt, tex_asphalt_moss, tex_railway, tex_sidewalk, tex_water, tex_sand, tex_rubble)
 			spr.position = pos + Vector2(0, 10)
 			if spr.texture:
 				var tw: float = float(spr.texture.get_width())
@@ -160,73 +161,84 @@ func _populate_iso_ground() -> void:
 			# Scatter thematic decorative props outside the playable 13x13 diamond
 			if not GameData.is_valid_cell(c):
 				var h: int = absi(x * 73856093 ^ y * 19349663) % 100
-				if h < 14:
+				if h < 18:
 					var prop_path := _pick_biome_prop(biome, h)
 					if prop_path != "" and ResourceLoader.exists(prop_path):
 						var ps := Sprite2D.new()
 						ps.texture = load(prop_path)
 						ps.position = pos + Vector2(0, -14)
-						ps.scale = Vector2(0.58, 0.58)
+						ps.scale = Vector2(0.62, 0.62)
 						ground_layer.add_child(ps)
 
-func _pick_biome_tile(c: Vector2i, biome: String, grass: Texture2D, dirt: Texture2D, stone: Texture2D, asphalt: Texture2D, asphalt_moss: Texture2D, railway: Texture2D, sidewalk: Texture2D, water: Texture2D, sand: Texture2D) -> Texture2D:
+func _pick_biome_tile(c: Vector2i, biome: String, grass: Texture2D, dirt: Texture2D, stone: Texture2D, asphalt: Texture2D, asphalt_moss: Texture2D, railway: Texture2D, sidewalk: Texture2D, water: Texture2D, sand: Texture2D, rubble: Texture2D) -> Texture2D:
 	var h: int = absi(c.x * 31 + c.y * 17) % 10
 	match biome:
 		"station", "railway":
 			if c.y == 3 or (biome == "railway" and c.y == 9):
 				return railway
-			if c.x == 6 or c.y == 8:
-				return asphalt if h < 6 else asphalt_moss
+			if (c.x >= 5 and c.x <= 7) or (c.y >= 8 and c.y <= 10):
+				return asphalt if h < 7 else asphalt_moss
 			if GameData.is_buildable_cell(c):
-				return sidewalk if h < 7 else asphalt_moss
-			return asphalt_moss if h < 3 else grass
+				return sidewalk if h < 6 else (rubble if h < 9 else asphalt_moss)
+			# 85% urban ruins (asphalt, rubble, sidewalk), 15% overgrown grass
+			if h < 4: return asphalt
+			if h < 6: return asphalt_moss
+			if h < 8: return rubble
+			if h < 9: return sidewalk
+			return grass
 		"eastgate", "temple":
 			if c == GameData.CORE_CELL or GameData.is_buildable_cell(c):
-				return stone if h < 7 else sidewalk
-			if c.x == 6 or c.y == 6:
-				return asphalt_moss
-			return grass if h < 7 else dirt
+				return stone if h < 6 else sidewalk
+			if c.x == 6 or c.y == 6 or h < 5:
+				return asphalt_moss if h < 3 else asphalt
+			return rubble if h < 8 else grass
 		"sciencepark":
-			if c.x == 6 or c.y == 6 or GameData.is_buildable_cell(c):
-				return asphalt if h < 5 else sidewalk
-			return asphalt_moss if h < 6 else grass
+			if c.x >= 5 and c.x <= 7:
+				return asphalt if h < 7 else asphalt_moss
+			if GameData.is_buildable_cell(c):
+				return sidewalk if h < 6 else rubble
+			return asphalt_moss if h < 5 else (rubble if h < 8 else grass)
 		"lake":
 			if c.x <= 1 or c.y >= 11:
 				return water
 			if c.x == 2 or c.y == 10:
 				return sand
-			return dirt if GameData.is_buildable_cell(c) else grass
+			return sidewalk if GameData.is_buildable_cell(c) else (rubble if h < 5 else grass)
 		"harbor":
 			if c.y <= 1 or c.x >= 11:
 				return water
 			if GameData.is_buildable_cell(c):
-				return stone if h < 4 else sand
-			return sand if h < 6 else grass
+				return stone if h < 5 else sand
+			return asphalt if h < 4 else sand
 		_:
 			if c == GameData.CORE_CELL:
 				return stone
 			if GameData.is_buildable_cell(c):
-				return dirt if (c.x == GameData.CORE_CELL.x or c.y == GameData.CORE_CELL.y) else grass
-			return grass
+				return sidewalk if h < 6 else rubble
+			return asphalt_moss if h < 4 else (rubble if h < 8 else grass)
 
 func _pick_biome_prop(biome: String, seed_val: int) -> String:
 	match biome:
 		"station", "railway":
-			if seed_val < 5: return "res://assets/sprites_25d/prop_broken_tree.png"
-			if seed_val < 9: return "res://assets/sprites_25d/prop_rail_signal.png"
+			if seed_val < 5: return "res://assets/sprites_25d/prop_ruin_wall.png"
+			if seed_val < 9: return "res://assets/sprites_25d/prop_rusted_car.png"
+			if seed_val < 13: return "res://assets/sprites_25d/prop_broken_tree.png"
+			if seed_val < 16: return "res://assets/sprites_25d/prop_rail_signal.png"
 			return "res://assets/sprites_25d/prop_fern.png"
 		"sciencepark":
-			if seed_val < 5: return "res://assets/sprites_25d/prop_broken_tree.png"
-			if seed_val < 9: return "res://assets/sprites_25d/prop_tarpit.png"
-			return "res://assets/sprites_25d/prop_rock.png"
+			if seed_val < 5: return "res://assets/sprites_25d/prop_ruin_wall.png"
+			if seed_val < 9: return "res://assets/sprites_25d/prop_rusted_car.png"
+			if seed_val < 13: return "res://assets/sprites_25d/prop_broken_tree.png"
+			return "res://assets/sprites_25d/prop_tarpit.png"
 		"lake", "harbor":
 			if seed_val < 5: return "res://assets/sprites_25d/prop_palm.png"
 			if seed_val < 10: return "res://assets/sprites_25d/prop_log.png"
-			return "res://assets/sprites_25d/prop_bush.png"
+			if seed_val < 14: return "res://assets/sprites_25d/prop_rusted_car.png"
+			return "res://assets/sprites_25d/prop_rock.png"
 		_:
-			if seed_val < 4: return "res://assets/sprites_25d/prop_pine.png"
-			if seed_val < 8: return "res://assets/sprites_25d/prop_fern.png"
-			if seed_val < 11: return "res://assets/sprites_25d/prop_fossil.png"
+			if seed_val < 5: return "res://assets/sprites_25d/prop_ruin_wall.png"
+			if seed_val < 9: return "res://assets/sprites_25d/prop_broken_tree.png"
+			if seed_val < 13: return "res://assets/sprites_25d/prop_fossil.png"
 			return "res://assets/sprites_25d/prop_rock.png"
 
 func _build_hud() -> void:
@@ -243,9 +255,9 @@ func _build_hud() -> void:
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_bar.offset_bottom = 58.0
 	var top_sb := StyleBoxFlat.new()
-	top_sb.bg_color = Color(0.07, 0.10, 0.09, 0.96)
-	top_sb.border_width_bottom = 3
-	top_sb.border_color = Color(0.36, 0.72, 0.52, 0.9)
+	top_sb.bg_color = Color(0.07, 0.09, 0.10, 0.78)
+	top_sb.border_width_bottom = 4
+	top_sb.border_color = Color(0.42, 0.76, 0.56, 0.9)
 	top_sb.content_margin_left = 14.0
 	top_sb.content_margin_right = 14.0
 	top_sb.content_margin_top = 6.0
@@ -392,12 +404,15 @@ func _build_hud() -> void:
 	btn_start_wave.custom_minimum_size = Vector2(0, 54)
 	btn_start_wave.add_theme_font_size_override("font_size", 17)
 	var cta_sb := StyleBoxFlat.new()
-	cta_sb.bg_color = Color(0.18, 0.46, 0.30, 1)
+	cta_sb.bg_color = Color(0.16, 0.44, 0.30, 0.86)
 	cta_sb.border_width_left = 2
 	cta_sb.border_width_top = 2
-	cta_sb.border_width_right = 2
-	cta_sb.border_width_bottom = 3
+	cta_sb.border_width_right = 3
+	cta_sb.border_width_bottom = 6
 	cta_sb.border_color = Color(0.95, 0.78, 0.35, 1)
+	cta_sb.shadow_color = Color(0, 0, 0, 0.45)
+	cta_sb.shadow_size = 6
+	cta_sb.shadow_offset = Vector2(1, 3)
 	cta_sb.corner_radius_top_left = 10
 	cta_sb.corner_radius_top_right = 10
 	cta_sb.corner_radius_bottom_left = 10
@@ -1162,8 +1177,8 @@ func _iso_diamond_points(center: Vector2) -> PackedVector2Array:
 	])
 
 func _draw() -> void:
-	# Overgrown post-human Hsinchu jungle slate backdrop (covers any aspect ratio)
-	draw_rect(Rect2(-2000, -2000, 6000, 6000), Color(0.11, 0.16, 0.13))
+	# Overgrown post-human Hsinchu urban slate backdrop (covers any aspect ratio)
+	draw_rect(Rect2(-2000, -2000, 6000, 6000), Color(0.14, 0.15, 0.17))
 
 	# Draw playable 13x13 arena boundary diamond so controllable area is always clear
 	var p_top := GameData.iso_to_screen(Vector2(-0.5, -0.5))
