@@ -1,14 +1,14 @@
 extends Node2D
 
-## Lightweight expanding ring / flash effect for attacks, skills, and pickups.
+## Bold expanding shockwave / flash effect for attacks, skills, and pickups.
 
 var color: Color = Color.WHITE
-var max_radius: float = 36.0
-var duration: float = 0.28
+var max_radius: float = 54.0
+var duration: float = 0.34
 var elapsed: float = 0.0
 var filled: bool = false
 
-func setup(p_color: Color, p_radius: float, p_duration: float = 0.28, p_filled: bool = false) -> void:
+func setup(p_color: Color, p_radius: float, p_duration: float = 0.34, p_filled: bool = false) -> void:
 	color = p_color
 	max_radius = p_radius
 	duration = p_duration
@@ -23,9 +23,10 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var t: float = clampf(elapsed / duration, 0.0, 1.0)
-	var r: float = lerpf(6.0, max_radius, t)
+	var r: float = lerpf(10.0, max_radius, sqrt(t))
 	var c := color
-	c.a = (1.0 - t) * 0.85
+	c.a = (1.0 - t) * 0.92
 	if filled:
-		draw_circle(Vector2.ZERO, r, Color(c.r, c.g, c.b, c.a * 0.35))
-	draw_arc(Vector2.ZERO, r, 0.0, TAU, 24, c, 2.5)
+		draw_circle(Vector2.ZERO, r, Color(c.r, c.g, c.b, c.a * 0.42))
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 32, c, 5.0 * (1.0 - t * 0.5))
+	draw_arc(Vector2.ZERO, r * 0.65, 0.0, TAU, 24, Color(1, 1, 1, c.a * 0.65), 2.5)

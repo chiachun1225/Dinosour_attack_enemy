@@ -83,12 +83,21 @@ func _process(delta: float) -> void:
 			var dealt: float = attack_damage * dmg_mult
 			if dino_id == "spinosaurus" and target.hp < target.max_hp * 0.4:
 				dealt *= 1.25
-			target.take_damage(dealt)
-			if dino_id == "dilophosaurus":
-				target.apply_poison(9.0, 3.0)
-			elif dino_id == "pachycephalosaurus":
-				target.apply_knockback(position, 24.0)
-			main_ref.spawn_fx(target.position, GameData.DINOS[dino_id]["color"], 20.0)
+			var d_id: String = dino_id
+			var d_col: Color = GameData.DINOS[dino_id]["color"]
+			if GameData.DINOS[dino_id]["is_ranged"]:
+				main_ref.spawn_projectile(position + Vector2(0, -24), target, target.position, 880.0, 25.0, d_col, 11.0, dino_id == "pteranodon", func(hit_pos: Vector2, hit_node: Node2D):
+					if hit_node != null and is_instance_valid(hit_node) and hit_node.hp > 0.0:
+						hit_node.take_damage(dealt)
+						if d_id == "dilophosaurus":
+							hit_node.apply_poison(9.0, 3.0)
+					main_ref.spawn_fx(hit_pos, d_col, 32.0)
+				)
+			else:
+				target.take_damage(dealt)
+				if dino_id == "pachycephalosaurus":
+					target.apply_knockback(position, 36.0)
+				main_ref.spawn_fx(target.position, d_col, 34.0)
 
 	if sprite and sprite.hframes == 6:
 		if attack_anim_timer > 0.0:

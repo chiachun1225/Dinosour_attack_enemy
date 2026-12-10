@@ -56,16 +56,24 @@ func _process(delta: float) -> void:
 			cd_timer = cooldown
 			if sprite:
 				sprite.flip_h = target.position.x < position.x
-			target.take_damage(damage)
-			main_ref.spawn_fx(target.position, Color(1.0, 0.9, 0.45), 16.0)
+			var dmg_val: float = damage
+			main_ref.spawn_projectile(position + Vector2(0, -28), target, target.position, 1050.0, 0.0, Color(1.0, 0.92, 0.45), 9.0, true, func(hit_pos: Vector2, hit_node: Node2D):
+				if hit_node != null and is_instance_valid(hit_node) and hit_node.hp > 0.0:
+					hit_node.take_damage(dmg_val)
+				main_ref.spawn_fx(hit_pos, Color(1.0, 0.9, 0.45), 26.0)
+			)
 	elif tower_id == "catapult":
 		var target = main_ref.find_nearest_enemy(position, attack_range)
 		if target != null:
 			cd_timer = cooldown
-			var hit_pos: Vector2 = target.position
-			for enemy in main_ref.get_enemies_in_radius(hit_pos, aoe_radius):
-				enemy.take_damage(damage)
-			main_ref.spawn_fx(hit_pos, Color(0.95, 0.55, 0.25), aoe_radius, true)
+			var dmg_val: float = damage
+			var aoe_val: float = aoe_radius
+			main_ref.spawn_projectile(position + Vector2(0, -34), target, target.position, 640.0, 140.0, Color(0.95, 0.58, 0.22), 18.0, false, func(hit_pos: Vector2, _hit_node: Node2D):
+				for enemy in main_ref.get_enemies_in_radius(hit_pos, aoe_val):
+					enemy.take_damage(dmg_val)
+				main_ref.spawn_fx(hit_pos, Color(1.0, 0.52, 0.18), aoe_val, true)
+				main_ref.shake_camera(9.0)
+			)
 	elif tower_id == "barricade":
 		var nearby: Array = main_ref.get_enemies_in_radius(position, attack_range)
 		if nearby.size() > 0:
@@ -73,11 +81,12 @@ func _process(delta: float) -> void:
 			for enemy in nearby:
 				enemy.take_damage(damage)
 				enemy.apply_slow(1.2)
-			main_ref.spawn_fx(position, Color(0.85, 0.65, 0.35), attack_range * 0.8)
+			main_ref.spawn_fx(position, Color(0.92, 0.68, 0.32), attack_range * 0.9)
 	elif tower_id == "totem":
 		cd_timer = cooldown
 		main_ref.heal_allies_in_radius(position, attack_range, damage)
-		main_ref.spawn_fx(position, Color(0.3, 1.0, 0.75), attack_range * 0.45, true)
+		main_ref.spawn_fx(position, Color(0.3, 1.0, 0.75), attack_range * 0.5, true)
+		main_ref.spawn_floating_text(position, "+%d 治療" % int(damage), Color(0.35, 1.0, 0.65), 24)
 
 func take_damage(amount: float, attacker: Node = null) -> void:
 	var dmg: float = amount * (0.65 if shield_timer > 0.0 else 1.0)

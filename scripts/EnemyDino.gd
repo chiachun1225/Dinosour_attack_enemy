@@ -131,13 +131,21 @@ func take_damage(amount: float, silent: bool = false) -> void:
 	if hp <= 0.0:
 		return
 	hp -= amount
-	if not silent and sprite:
-		sprite.modulate = Color(1.6, 0.5, 0.5)
-		var tw := create_tween()
-		var base_col := Color(1.0, 0.75, 0.75) if not is_boss else Color(1.0, 0.88, 0.52)
-		tw.tween_property(sprite, "modulate", base_col, 0.12)
+	if not silent:
+		if main_ref and main_ref.has_method("spawn_floating_text"):
+			var is_big: bool = amount >= 45.0
+			main_ref.spawn_floating_text(position, "-%d" % ceili(amount), Color(1.0, 0.85, 0.3) if is_big else Color(1.0, 1.0, 1.0), 30 if is_big else 24)
+		if sprite:
+			sprite.modulate = Color(1.8, 0.6, 0.6)
+			var tw := create_tween()
+			var base_col := Color(1.0, 0.75, 0.75) if not is_boss else Color(1.0, 0.88, 0.52)
+			tw.tween_property(sprite, "modulate", base_col, 0.12)
 	if hp <= 0.0:
 		hp = 0.0
+		if main_ref and main_ref.has_method("spawn_fx"):
+			main_ref.spawn_fx(position, Color(1.0, 0.45, 0.2), 75.0 if is_boss else 42.0, true)
+		if is_boss and main_ref and main_ref.has_method("shake_camera"):
+			main_ref.shake_camera(14.0)
 		emit_signal("died", self)
 		queue_free()
 		return

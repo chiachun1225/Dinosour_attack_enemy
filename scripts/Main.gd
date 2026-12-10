@@ -10,6 +10,8 @@ const TowerScript = preload("res://scripts/Tower.gd")
 const AllyDinoScript = preload("res://scripts/AllyDino.gd")
 const ResourceNodeScript = preload("res://scripts/ResourceNode.gd")
 const EffectPulseScript = preload("res://scripts/EffectPulse.gd")
+const ProjectileScript = preload("res://scripts/Projectile.gd")
+const FloatingTextScript = preload("res://scripts/FloatingText.gd")
 
 var current_phase: int = GameData.Phase.PREP
 var current_round: int = 1
@@ -143,45 +145,24 @@ func _populate_iso_ground() -> void:
 			map_sprite.scale = Vector2(s, s)
 	_generate_chokepoints_and_flow(biome)
 
-func _generate_chokepoints_and_flow(biome: String) -> void:
+func _generate_chokepoints_and_flow(_biome: String) -> void:
 	for ob in obstacle_nodes:
 		if is_instance_valid(ob):
 			ob.queue_free()
 	obstacle_nodes.clear()
 	blocked_cells.clear()
 
-	# Place 4 diagonal obstacle clusters to create 4 strategic chokepoint lanes
-	var clusters: Array = [
-		[Vector2i(6, 6), Vector2i(7, 6), Vector2i(6, 7), Vector2i(5, 6)],
-		[Vector2i(14, 6), Vector2i(13, 6), Vector2i(14, 7), Vector2i(15, 6)],
-		[Vector2i(6, 14), Vector2i(7, 14), Vector2i(6, 13), Vector2i(5, 14)],
-		[Vector2i(14, 14), Vector2i(13, 14), Vector2i(14, 13), Vector2i(15, 14)],
-		[Vector2i(3, 9), Vector2i(3, 11)],
-		[Vector2i(17, 9), Vector2i(17, 11)],
-		[Vector2i(9, 3), Vector2i(11, 3)],
-		[Vector2i(9, 17), Vector2i(11, 17)],
-	]
-	var ob_tex_path := "res://assets/sprites_25d/prop_rock.png"
-	if biome == "sciencepark":
-		ob_tex_path = "res://assets/sprites_25d/prop_tarpit.png"
-	elif biome == "mountain" or biome == "zoo":
-		ob_tex_path = "res://assets/sprites_25d/prop_pine.png"
-	elif biome == "lake" or biome == "harbor":
-		ob_tex_path = "res://assets/sprites_25d/prop_log.png"
-	var ob_tex: Texture2D = load(ob_tex_path) if ResourceLoader.exists(ob_tex_path) else null
-
-	for grp in clusters:
-		for c in grp:
-			if placed_towers.has(c) or placed_dinos.has(c) or c == GameData.CORE_CELL:
-				continue
-			blocked_cells[c] = true
-			if ob_tex:
-				var ob := Sprite2D.new()
-				ob.texture = ob_tex
-				ob.position = GameData.cell_to_world(c) + Vector2(0, -20)
-				ob.scale = Vector2(0.92, 0.92)
-				entities_layer.add_child(ob)
-				obstacle_nodes.append(ob)
+	# Naturally block the 4 corner ruined building/water blocks already drawn on the illustrated maps!
+	for x in range(GameData.GRID_SIZE):
+		for y in range(GameData.GRID_SIZE):
+			var in_tl := (x <= 5 and y <= 5)
+			var in_tr := (x >= 15 and y <= 5)
+			var in_bl := (x <= 5 and y >= 15)
+			var in_br := (x >= 15 and y >= 15)
+			if in_tl or in_tr or in_bl or in_br:
+				var c := Vector2i(x, y)
+				if not placed_towers.has(c) and not placed_dinos.has(c) and c != GameData.CORE_CELL:
+					blocked_cells[c] = true
 
 	# Compute BFS distance field from CORE_CELL
 	flow_dist.clear()
@@ -1221,9 +1202,28 @@ func shield_allies_in_radius(pos: Vector2, radius: float, duration: float) -> vo
 
 func spawn_fx(pos: Vector2, col: Color, radius: float, filled: bool = false) -> void:
 	var fx := EffectPulseScript.new()
-	fx.setup(col, radius, 0.28, filled)
+	fx.setup(col, radius * 1.45, 0.34, filled)
 	fx.position = pos
 	fx_layer.add_child(fx)
+
+func spawn_projectile(start_pos: Vector2, target_node: Node2D, fallback_pos: Vector2, speed: float, arc_h: float, col: Color, rad: float, is_arrow: bool, on_hit: Callable) -> void:
+	var proj := ProjectileScript.new()
+	proj.setup(start_pos, target_node, fallback_pos, speed, arc_h, col, rad, is_arrow, on_hit)
+	fx_layer.add_child(proj)
+
+func spawn_floating_text(pos: Vector2, text_str: String, col: Color, font_size: int = 26) -> void:
+	var ft := FloatingTextScript.new()
+	ft.setup(text_str, col, font_size)
+	ft.position = pos + Vector2(0, -40)
+	fx_layer.add_child(ft)
+
+func shake_camera(intensity: float = 8.0) -> void:
+	if cam == null:
+		return
+	var tw := create_tween()
+	tw.tween_property(cam, "offset", Vector2(randf_range(-intensity, intensity), randf_range(-intensity, intensity)), 0.05)
+	tw.tween_property(cam, "offset", Vector2(randf_range(-intensity * 0.5, intensity * 0.5), randf_range(-intensity * 0.5, intensity * 0.5)), 0.05)
+	tw.tween_property(cam, "offset", Vector2.ZERO, 0.06)
 
 func _on_starter_hp_changed(hp: float, max_hp: float) -> void:
 	if lbl_starter_status and not starter_dino.is_resting:
