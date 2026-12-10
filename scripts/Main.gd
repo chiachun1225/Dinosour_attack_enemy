@@ -27,6 +27,9 @@ var obstacle_nodes: Array[Node2D] = []
 var flow_dist: Dictionary = {}
 var cam: Camera2D
 var cam_dragging: bool = false
+var user_zoom_set: bool = false
+var touch_points: Dictionary = {}
+var last_pinch_dist: float = 0.0
 
 var selected_tool: String = ""
 var hover_cell: Vector2i = Vector2i(-1, -1)
@@ -72,6 +75,7 @@ var modal_body: Label
 var modal_btn: Button
 var confirm_panel: PanelContainer
 var confirm_body: Label
+var zoom_box: VBoxContainer
 var dpad_panel: Control
 var dpad_dir_state: Dictionary = {"up": false, "down": false, "left": false, "right": false}
 
@@ -409,20 +413,27 @@ func _build_hud() -> void:
 	build_sub.modulate = Color(0.62, 0.78, 0.68)
 	left_vbox.add_child(build_sub)
 
+	var build_scroll := ScrollContainer.new()
+	build_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	build_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_vbox.add_child(build_scroll)
+
+	var build_scroll_vbox := VBoxContainer.new()
+	build_scroll_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	build_scroll_vbox.add_theme_constant_override("separation", 10)
+	build_scroll.add_child(build_scroll_vbox)
+
 	build_list_vbox = VBoxContainer.new()
-	build_list_vbox.add_theme_constant_override("separation", 12)
-	left_vbox.add_child(build_list_vbox)
+	build_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	build_list_vbox.add_theme_constant_override("separation", 10)
+	build_scroll_vbox.add_child(build_list_vbox)
 
 	var btn_sell := Button.new()
 	btn_sell.text = "拆除工事 (全額退還 100%)"
-	btn_sell.custom_minimum_size = Vector2(0, 62)
-	btn_sell.add_theme_font_size_override("font_size", 22)
+	btn_sell.custom_minimum_size = Vector2(0, 58)
+	btn_sell.add_theme_font_size_override("font_size", 20)
 	btn_sell.pressed.connect(func(): _select_tool("sell"))
-	left_vbox.add_child(btn_sell)
-
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_vbox.add_child(spacer)
+	build_scroll_vbox.add_child(btn_sell)
 
 	btn_start_wave = Button.new()
 	btn_start_wave.custom_minimum_size = Vector2(0, 88)
@@ -618,6 +629,37 @@ func _build_hud() -> void:
 	dpad_grid.add_child(_make_dpad_btn("下", "down"))
 	dpad_grid.add_child(_make_dpad_spacer())
 
+	# --- ON-SCREEN ZOOM CONTROLS (+ / -) ---
+	zoom_box = VBoxContainer.new()
+	zoom_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	zoom_box.offset_left = -486.0
+	zoom_box.offset_top = 116.0
+	zoom_box.offset_right = -420.0
+	zoom_box.offset_bottom = 260.0
+	zoom_box.add_theme_constant_override("separation", 8)
+	ui_root.add_child(zoom_box)
+
+	var btn_zin := Button.new()
+	btn_zin.text = "+"
+	btn_zin.custom_minimum_size = Vector2(60, 60)
+	btn_zin.add_theme_font_size_override("font_size", 32)
+	btn_zin.pressed.connect(func(): _adjust_zoom(0.18))
+	zoom_box.add_child(btn_zin)
+
+	var btn_zout := Button.new()
+	btn_zout.text = "-"
+	btn_zout.custom_minimum_size = Vector2(60, 60)
+	btn_zout.add_theme_font_size_override("font_size", 32)
+	btn_zout.pressed.connect(func(): _adjust_zoom(-0.18))
+	zoom_box.add_child(btn_zout)
+
+func _adjust_zoom(delta_z: float) -> void:
+	if cam == null:
+		return
+	user_zoom_set = true
+	var z: float = clampf(cam.zoom.x + delta_z, 0.55, 2.40)
+	cam.zoom = Vector2(z, z)
+
 func _make_dpad_spacer() -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(82, 82)
@@ -643,22 +685,24 @@ func _apply_responsive_layout() -> void:
 
 	# Scale UI & Camera cleanly for PC (2K/1080p), Tablet, Landscape Mobile, and Portrait Mobile
 	var scale_factor: float = 1.0
+	if not user_zoom_set and cam:
+		if is_portrait_win:
+			cam.zoom = Vector2(1.85, 1.85)
+		elif is_touch or min_dim < 700.0:
+			cam.zoom = Vector2(1.35, 1.35)
+		elif min_dim < 950.0:
+			cam.zoom = Vector2(1.05, 1.05)
+		else:
+			cam.zoom = Vector2(1.0, 1.0)
+
 	if is_portrait_win:
 		scale_factor = 3.1
-		if cam:
-			cam.zoom = Vector2(1.85, 1.85)
 	elif is_touch or min_dim < 700.0:
 		scale_factor = 1.95 if min_dim < 550.0 else 1.50
-		if cam:
-			cam.zoom = Vector2(1.35, 1.35)
 	elif min_dim < 950.0:
 		scale_factor = 1.25
-		if cam:
-			cam.zoom = Vector2(1.05, 1.05)
 	else:
 		scale_factor = 1.0
-		if cam:
-			cam.zoom = Vector2(1.0, 1.0)
 
 	get_tree().root.content_scale_factor = scale_factor
 
@@ -702,6 +746,11 @@ func _apply_responsive_layout() -> void:
 			confirm_panel.offset_right = (vis.x * 0.44)
 			confirm_panel.offset_top = -200.0
 			confirm_panel.offset_bottom = 200.0
+		if zoom_box:
+			zoom_box.offset_left = -76.0
+			zoom_box.offset_right = -12.0
+			zoom_box.offset_top = 188.0
+			zoom_box.offset_bottom = 326.0
 	else:
 		if left_panel:
 			left_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
@@ -733,6 +782,11 @@ func _apply_responsive_layout() -> void:
 			confirm_panel.offset_right = 420.0
 			confirm_panel.offset_top = -190.0
 			confirm_panel.offset_bottom = 190.0
+		if zoom_box:
+			zoom_box.offset_left = -(side_w + 84.0)
+			zoom_box.offset_right = -(side_w + 20.0)
+			zoom_box.offset_top = 108.0
+			zoom_box.offset_bottom = 246.0
 
 func _set_dpad_dir(dir_key: String, pressed: bool) -> void:
 	dpad_dir_state[dir_key] = pressed
@@ -973,19 +1027,41 @@ func _select_tool(tool_id: String) -> void:
 		prep_overlay.queue_redraw()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and cam:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			touch_points[event.index] = event.position
+			if touch_points.size() == 2:
+				var pts := touch_points.values()
+				last_pinch_dist = pts[0].distance_to(pts[1])
+		else:
+			touch_points.erase(event.index)
+			last_pinch_dist = 0.0
+	elif event is InputEventScreenDrag and cam:
+		touch_points[event.index] = event.position
+		if touch_points.size() == 2:
+			var pts := touch_points.values()
+			var dist: float = pts[0].distance_to(pts[1])
+			if last_pinch_dist > 10.0:
+				var factor: float = dist / last_pinch_dist
+				user_zoom_set = true
+				var z: float = clampf(cam.zoom.x * factor, 0.55, 2.40)
+				cam.zoom = Vector2(z, z)
+			last_pinch_dist = dist
+		elif touch_points.size() == 1:
+			cam.position -= event.relative / cam.zoom.x
+			cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
+			cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
+	elif event is InputEventMagnifyGesture and cam:
+		user_zoom_set = true
+		var z: float = clampf(cam.zoom.x * event.factor, 0.55, 2.40)
+		cam.zoom = Vector2(z, z)
+	elif event is InputEventMouseButton and cam:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			var z: float = clampf(cam.zoom.x + 0.08, 0.62, 1.45)
-			cam.zoom = Vector2(z, z)
+			_adjust_zoom(0.10)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			var z: float = clampf(cam.zoom.x - 0.08, 0.62, 1.45)
-			cam.zoom = Vector2(z, z)
+			_adjust_zoom(-0.10)
 		elif event.button_index == MOUSE_BUTTON_MIDDLE:
 			cam_dragging = event.pressed
-	elif event is InputEventScreenDrag and cam:
-		cam.position -= event.relative / cam.zoom.x
-		cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
-		cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
 	elif event is InputEventMouseMotion and cam_dragging and cam:
 		cam.position -= event.relative / cam.zoom.x
 		cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
