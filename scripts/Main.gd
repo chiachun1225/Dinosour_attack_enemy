@@ -30,6 +30,7 @@ var cam_dragging: bool = false
 var user_zoom_set: bool = false
 var touch_points: Dictionary = {}
 var last_pinch_dist: float = 0.0
+var was_pinching: bool = false
 
 var selected_tool: String = ""
 var hover_cell: Vector2i = Vector2i(-1, -1)
@@ -416,6 +417,7 @@ func _build_hud() -> void:
 	var build_scroll := ScrollContainer.new()
 	build_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	build_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	build_scroll.scroll_deadzone = 8
 	left_vbox.add_child(build_scroll)
 
 	var build_scroll_vbox := VBoxContainer.new()
@@ -483,6 +485,8 @@ func _build_hud() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 8
 	right_vbox.add_child(scroll)
 
 	dino_list_vbox = VBoxContainer.new()
@@ -882,7 +886,8 @@ func _rebuild_build_buttons() -> void:
 		var td: Dictionary = GameData.TOWERS[tid]
 		var can_afford: bool = (wood >= td["wood"] and ore >= td["ore"])
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 146)
+		btn.custom_minimum_size = Vector2(0, 112)
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		btn.disabled = (current_phase != GameData.Phase.PREP)
 		if selected_tool == "tower:" + tid:
 			btn.modulate = Color(0.82, 1.0, 0.82) if can_afford else Color(1.0, 0.55, 0.55)
@@ -966,7 +971,8 @@ func _rebuild_dino_buttons() -> void:
 		var dd: Dictionary = GameData.DINOS[did]
 		var is_placed := _is_dino_placed(did)
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 132)
+		btn.custom_minimum_size = Vector2(0, 108)
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		btn.disabled = (current_phase != GameData.Phase.PREP)
 		if selected_tool == "dino:" + did:
 			btn.modulate = Color(0.82, 0.95, 1.0)
@@ -1030,15 +1036,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			touch_points[event.index] = event.position
-			if touch_points.size() == 2:
+			if touch_points.size() >= 2:
+				was_pinching = true
 				var pts := touch_points.values()
 				last_pinch_dist = pts[0].distance_to(pts[1])
 		else:
 			touch_points.erase(event.index)
 			last_pinch_dist = 0.0
+			if touch_points.is_empty():
+				was_pinching = false
 	elif event is InputEventScreenDrag and cam:
 		touch_points[event.index] = event.position
 		if touch_points.size() == 2:
+			was_pinching = true
 			var pts := touch_points.values()
 			var dist: float = pts[0].distance_to(pts[1])
 			if last_pinch_dist > 10.0:
@@ -1047,7 +1057,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var z: float = clampf(cam.zoom.x * factor, 0.55, 2.40)
 				cam.zoom = Vector2(z, z)
 			last_pinch_dist = dist
-		elif touch_points.size() == 1:
+		elif touch_points.size() == 1 and not was_pinching:
 			cam.position -= event.relative / cam.zoom.x
 			cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
 			cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
