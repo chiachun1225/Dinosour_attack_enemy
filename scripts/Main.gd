@@ -70,6 +70,8 @@ var modal_portrait: TextureRect
 var modal_title: Label
 var modal_body: Label
 var modal_btn: Button
+var confirm_panel: PanelContainer
+var confirm_body: Label
 var dpad_panel: Control
 var dpad_dir_state: Dictionary = {"up": false, "down": false, "left": false, "right": false}
 
@@ -159,19 +161,7 @@ func _generate_chokepoints_and_flow(_biome: String) -> void:
 	obstacle_nodes.clear()
 	blocked_cells.clear()
 
-	# Naturally block the 4 corner ruined building/water blocks already drawn on the illustrated maps!
-	for x in range(GameData.GRID_SIZE):
-		for y in range(GameData.GRID_SIZE):
-			var in_tl := (x <= 5 and y <= 5)
-			var in_tr := (x >= 15 and y <= 5)
-			var in_bl := (x <= 5 and y >= 15)
-			var in_br := (x >= 15 and y >= 15)
-			if in_tl or in_tr or in_bl or in_br:
-				var c := Vector2i(x, y)
-				if not placed_towers.has(c) and not placed_dinos.has(c) and c != GameData.CORE_CELL:
-					blocked_cells[c] = true
-
-	# Compute BFS distance field from CORE_CELL
+	# Open 21x21 battlefield (all obstacles removed for smooth movement)
 	flow_dist.clear()
 	var queue: Array[Vector2i] = [GameData.CORE_CELL]
 	flow_dist[GameData.CORE_CELL] = 0
@@ -549,6 +539,59 @@ func _build_hud() -> void:
 	modal_btn.pressed.connect(_on_modal_btn_pressed)
 	m_vbox.add_child(modal_btn)
 
+	# --- PRE-COMBAT UNPLACED DINO CONFIRMATION DIALOG ---
+	confirm_panel = PanelContainer.new()
+	confirm_panel.set_anchors_preset(Control.PRESET_CENTER)
+	confirm_panel.offset_left = -420.0
+	confirm_panel.offset_top = -190.0
+	confirm_panel.offset_right = 420.0
+	confirm_panel.offset_bottom = 190.0
+	confirm_panel.visible = false
+	ui_root.add_child(confirm_panel)
+
+	var c_vbox := VBoxContainer.new()
+	c_vbox.add_theme_constant_override("separation", 22)
+	confirm_panel.add_child(c_vbox)
+
+	var c_title := Label.new()
+	c_title.text = "尚有恐龍夥伴未佈陣！"
+	c_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c_title.add_theme_font_size_override("font_size", 32)
+	c_title.modulate = Color(1.0, 0.78, 0.35)
+	c_vbox.add_child(c_title)
+
+	confirm_body = Label.new()
+	confirm_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	confirm_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	confirm_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	confirm_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	confirm_body.add_theme_font_size_override("font_size", 24)
+	c_vbox.add_child(confirm_body)
+
+	var c_hbox := HBoxContainer.new()
+	c_hbox.add_theme_constant_override("separation", 24)
+	c_vbox.add_child(c_hbox)
+
+	var btn_confirm_cancel := Button.new()
+	btn_confirm_cancel.text = "取消（回去佈陣）"
+	btn_confirm_cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_confirm_cancel.custom_minimum_size = Vector2(0, 70)
+	btn_confirm_cancel.add_theme_font_size_override("font_size", 24)
+	btn_confirm_cancel.pressed.connect(func(): confirm_panel.visible = false)
+	c_hbox.add_child(btn_confirm_cancel)
+
+	var btn_confirm_go := Button.new()
+	btn_confirm_go.text = "繼續開戰"
+	btn_confirm_go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_confirm_go.custom_minimum_size = Vector2(0, 70)
+	btn_confirm_go.add_theme_font_size_override("font_size", 24)
+	btn_confirm_go.modulate = Color(1.0, 0.85, 0.65)
+	btn_confirm_go.pressed.connect(func():
+		confirm_panel.visible = false
+		_begin_combat_wave_confirmed()
+	)
+	c_hbox.add_child(btn_confirm_go)
+
 	# --- MOBILE / TABLET VIRTUAL D-PAD (visible during COMBAT) ---
 	dpad_panel = Control.new()
 	dpad_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -654,6 +697,11 @@ func _apply_responsive_layout() -> void:
 			modal_panel.offset_right = (vis.x * 0.46)
 			modal_panel.offset_top = -260.0
 			modal_panel.offset_bottom = 260.0
+		if confirm_panel:
+			confirm_panel.offset_left = -(vis.x * 0.44)
+			confirm_panel.offset_right = (vis.x * 0.44)
+			confirm_panel.offset_top = -200.0
+			confirm_panel.offset_bottom = 200.0
 	else:
 		if left_panel:
 			left_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
@@ -680,6 +728,11 @@ func _apply_responsive_layout() -> void:
 			modal_panel.offset_right = 520.0
 			modal_panel.offset_top = -270.0
 			modal_panel.offset_bottom = 270.0
+		if confirm_panel:
+			confirm_panel.offset_left = -420.0
+			confirm_panel.offset_right = 420.0
+			confirm_panel.offset_top = -190.0
+			confirm_panel.offset_bottom = 190.0
 
 func _set_dpad_dir(dir_key: String, pressed: bool) -> void:
 	dpad_dir_state[dir_key] = pressed
@@ -1016,6 +1069,20 @@ func _handle_cell_right_click(cell: Vector2i) -> void:
 func _start_combat_wave() -> void:
 	if current_phase != GameData.Phase.PREP:
 		return
+	var unplaced_names: Array[String] = []
+	for did in recruited_dinos:
+		if not _is_dino_placed(did):
+			unplaced_names.append(GameData.DINOS[did]["name_zh"])
+	if not unplaced_names.is_empty():
+		confirm_body.text = "以下已收編的恐龍尚未佈陣上場：\n【%s】\n\n確定不佈陣就直接開始第 %d 波戰鬥嗎？" % ["、".join(unplaced_names), current_round]
+		confirm_panel.visible = true
+		return
+	_begin_combat_wave_confirmed()
+
+func _begin_combat_wave_confirmed() -> void:
+	if current_phase != GameData.Phase.PREP:
+		return
+	confirm_panel.visible = false
 	current_phase = GameData.Phase.COMBAT
 	selected_tool = ""
 	hover_cell = Vector2i(-1, -1)
