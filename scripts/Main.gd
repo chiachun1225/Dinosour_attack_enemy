@@ -158,9 +158,6 @@ func _populate_iso_ground() -> void:
 				var tw: float = float(spr.texture.get_width())
 				var s: float = (GameData.ISO_TILE_W + 4.0) / maxf(1.0, tw)
 				spr.scale = Vector2(s, s)
-			# Slightly dim non-playable outer expanse so playable 13x13 arena stands out naturally
-			if not GameData.is_valid_cell(c):
-				spr.modulate = Color(0.82, 0.85, 0.82)
 			ground_layer.add_child(spr)
 
 			# Scatter thematic decorative props outside the playable 13x13 diamond
@@ -1201,19 +1198,19 @@ func _draw_prep_overlay() -> void:
 	if current_phase != GameData.Phase.PREP:
 		return
 
-	# Darken non-buildable tiles around the build zone so placeable area stands out clearly
-	var outer_min: int = -10
-	var outer_max: int = GameData.GRID_SIZE + 10
-	for x in range(outer_min, outer_max + 1):
-		for y in range(outer_min, outer_max + 1):
-			var c := Vector2i(x, y)
-			if GameData.is_buildable_cell(c) or c == GameData.CORE_CELL:
-				continue
-			var pos: Vector2 = GameData.iso_to_screen(Vector2(x, y))
-			if pos.x < -120.0 or pos.x > 1400.0 or pos.y < -100.0 or pos.y > 820.0:
-				continue
-			var d_pts := _iso_diamond_points(pos)
-			prep_overlay.draw_colored_polygon(d_pts, Color(0.02, 0.03, 0.04, 0.46))
+	# Darken everything outside the buildable diamond seamlessly to infinity (no outer ring!)
+	var b_min: float = float(GameData.CORE_CELL.x - GameData.BUILD_RADIUS) - 0.5
+	var b_max: float = float(GameData.CORE_CELL.x + GameData.BUILD_RADIUS) + 0.5
+	var bz_top := GameData.iso_to_screen(Vector2(b_min, b_min))
+	var bz_right := GameData.iso_to_screen(Vector2(b_max, b_min))
+	var bz_bot := GameData.iso_to_screen(Vector2(b_max, b_max))
+	var bz_left := GameData.iso_to_screen(Vector2(b_min, b_max))
+	var dark_col := Color(0.02, 0.03, 0.04, 0.48)
+	var m: float = 4000.0
+	prep_overlay.draw_colored_polygon(PackedVector2Array([bz_top, Vector2(bz_top.x, -m), Vector2(m, -m), Vector2(m, bz_right.y), bz_right]), dark_col)
+	prep_overlay.draw_colored_polygon(PackedVector2Array([bz_right, Vector2(m, bz_right.y), Vector2(m, m), Vector2(bz_bot.x, m), bz_bot]), dark_col)
+	prep_overlay.draw_colored_polygon(PackedVector2Array([bz_bot, Vector2(bz_bot.x, m), Vector2(-m, m), Vector2(-m, bz_left.y), bz_left]), dark_col)
+	prep_overlay.draw_colored_polygon(PackedVector2Array([bz_left, Vector2(-m, bz_left.y), Vector2(-m, -m), Vector2(bz_top.x, -m), bz_top]), dark_col)
 
 	# Draw crisp buildable grid cells
 	for x in range(GameData.GRID_SIZE):
@@ -1225,12 +1222,6 @@ func _draw_prep_overlay() -> void:
 				prep_overlay.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.45, 0.98, 0.65, 0.65), 1.8)
 
 	# Draw thick glowing outer frame around the entire buildable zone
-	var b_min: float = float(GameData.CORE_CELL.x - GameData.BUILD_RADIUS) - 0.5
-	var b_max: float = float(GameData.CORE_CELL.x + GameData.BUILD_RADIUS) + 0.5
-	var bz_top := GameData.iso_to_screen(Vector2(b_min, b_min))
-	var bz_right := GameData.iso_to_screen(Vector2(b_max, b_min))
-	var bz_bot := GameData.iso_to_screen(Vector2(b_max, b_max))
-	var bz_left := GameData.iso_to_screen(Vector2(b_min, b_max))
 	prep_overlay.draw_polyline(PackedVector2Array([bz_top, bz_right, bz_bot, bz_left, bz_top]), Color(0.38, 1.0, 0.68, 0.95), 4.0)
 
 	# Hover highlight
