@@ -60,6 +60,11 @@ var lbl_hint: Label
 var btn_start_wave: Button
 var build_list_vbox: VBoxContainer
 var dino_list_vbox: VBoxContainer
+var ui_root: Control
+var top_bar: PanelContainer
+var left_panel: PanelContainer
+var right_panel: PanelContainer
+var hint_panel: PanelContainer
 var modal_panel: PanelContainer
 var modal_portrait: TextureRect
 var modal_title: Label
@@ -77,6 +82,8 @@ func _ready() -> void:
 	_build_hud()
 	_build_scene_layers()
 	_init_new_game()
+	get_viewport().size_changed.connect(_apply_responsive_layout)
+	_apply_responsive_layout()
 
 func _build_scene_layers() -> void:
 	map_sprite = Sprite2D.new()
@@ -270,13 +277,13 @@ func _build_hud() -> void:
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 
-	var ui_root := Control.new()
+	ui_root = Control.new()
 	ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(ui_root)
 
 	# --- TOP COMMAND BANNER ---
-	var top_bar := PanelContainer.new()
+	top_bar = PanelContainer.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_bar.offset_bottom = 94.0
 	var top_sb := StyleBoxFlat.new()
@@ -387,7 +394,7 @@ func _build_hud() -> void:
 	st_box.add_child(pb_starter_hp)
 
 	# --- LEFT PANEL: 遺跡防禦工事 ---
-	var left_panel := PanelContainer.new()
+	left_panel = PanelContainer.new()
 	left_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	left_panel.offset_left = 14.0
 	left_panel.offset_top = 110.0
@@ -448,7 +455,7 @@ func _build_hud() -> void:
 	left_vbox.add_child(btn_start_wave)
 
 	# --- RIGHT PANEL: 新竹龍族軍團 ---
-	var right_panel := PanelContainer.new()
+	right_panel = PanelContainer.new()
 	right_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 	right_panel.offset_left = -406.0
 	right_panel.offset_top = 110.0
@@ -482,7 +489,7 @@ func _build_hud() -> void:
 	scroll.add_child(dino_list_vbox)
 
 	# --- BOTTOM HINT PILL ---
-	var hint_panel := PanelContainer.new()
+	hint_panel = PanelContainer.new()
 	hint_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	hint_panel.offset_left = 430.0
 	hint_panel.offset_top = -70.0
@@ -583,6 +590,77 @@ func _make_dpad_btn(label_txt: String, dir_key: String) -> Button:
 	b.button_up.connect(func(): _set_dpad_dir(dir_key, false))
 	b.mouse_exited.connect(func(): _set_dpad_dir(dir_key, false))
 	return b
+
+func _apply_responsive_layout() -> void:
+	var win_sz: Vector2 = Vector2(DisplayServer.window_get_size())
+	var is_touch: bool = DisplayServer.is_touchscreen_available() or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	var min_dim: float = minf(win_sz.x, win_sz.y)
+
+	# Scale UI & Camera cleanly for PC (2K/1080p), Tablet, and Mobile
+	var scale_factor: float = 1.0
+	if is_touch or min_dim < 700.0:
+		scale_factor = 1.75 if min_dim < 550.0 else 1.40
+		if cam:
+			cam.zoom = Vector2(1.30, 1.30)
+	elif min_dim < 950.0:
+		scale_factor = 1.20
+		if cam:
+			cam.zoom = Vector2(1.05, 1.05)
+	else:
+		scale_factor = 1.0
+		if cam:
+			cam.zoom = Vector2(1.0, 1.0)
+
+	get_tree().root.content_scale_factor = scale_factor
+
+	var vis: Vector2 = get_viewport().get_visible_rect().size
+	var is_portrait: bool = vis.y > vis.x
+	var side_w: float = clampf(vis.x * 0.21, 260.0, 396.0)
+
+	if is_portrait:
+		# Portrait phone/tablet: compact bottom-split panels so battlefield stays clear in upper-middle
+		var half_w: float = vis.x * 0.48
+		if left_panel:
+			left_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+			left_panel.offset_left = 8.0
+			left_panel.offset_right = half_w
+			left_panel.offset_top = -460.0
+			left_panel.offset_bottom = -64.0
+		if right_panel:
+			right_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+			right_panel.offset_left = -half_w
+			right_panel.offset_right = -8.0
+			right_panel.offset_top = -460.0
+			right_panel.offset_bottom = -64.0
+		if hint_panel:
+			hint_panel.offset_left = 12.0
+			hint_panel.offset_right = -12.0
+		if dpad_panel:
+			dpad_panel.offset_left = 20.0
+			dpad_panel.offset_top = -760.0
+			dpad_panel.offset_right = 310.0
+			dpad_panel.offset_bottom = -490.0
+	else:
+		if left_panel:
+			left_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+			left_panel.offset_left = 12.0
+			left_panel.offset_top = 104.0
+			left_panel.offset_right = 12.0 + side_w
+			left_panel.offset_bottom = -16.0
+		if right_panel:
+			right_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+			right_panel.offset_left = -(12.0 + side_w)
+			right_panel.offset_top = 104.0
+			right_panel.offset_right = -12.0
+			right_panel.offset_bottom = -16.0
+		if hint_panel:
+			hint_panel.offset_left = side_w + 24.0
+			hint_panel.offset_right = -(side_w + 24.0)
+		if dpad_panel:
+			dpad_panel.offset_left = side_w + 24.0
+			dpad_panel.offset_top = -340.0
+			dpad_panel.offset_right = side_w + 300.0
+			dpad_panel.offset_bottom = -80.0
 
 func _set_dpad_dir(dir_key: String, pressed: bool) -> void:
 	dpad_dir_state[dir_key] = pressed
@@ -832,6 +910,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			cam.zoom = Vector2(z, z)
 		elif event.button_index == MOUSE_BUTTON_MIDDLE:
 			cam_dragging = event.pressed
+	elif event is InputEventScreenDrag and cam:
+		cam.position -= event.relative / cam.zoom.x
+		cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
+		cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
 	elif event is InputEventMouseMotion and cam_dragging and cam:
 		cam.position -= event.relative / cam.zoom.x
 		cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
@@ -965,6 +1047,12 @@ func _process(delta: float) -> void:
 			cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
 	if current_phase != GameData.Phase.COMBAT:
 		return
+
+	# Smoothly follow starter dino on zoomed-in mobile/tablet screens
+	if cam and starter_dino and cam.zoom.x > 1.1:
+		cam.position = cam.position.lerp(starter_dino.position, minf(1.0, delta * 5.0))
+		cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
+		cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
 
 	if not enemies_remaining_to_spawn.is_empty():
 		spawn_timer -= delta
