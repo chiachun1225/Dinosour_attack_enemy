@@ -37,7 +37,9 @@ var entities_layer: Node2D
 var fx_layer: Node2D
 var starter_dino: Node2D
 var core_node: Node2D
+var core_sprite: Sprite2D
 
+var lbl_world: Label
 var lbl_round: Label
 var lbl_phase: Label
 var lbl_wood: Label
@@ -78,7 +80,7 @@ func _build_scene_layers() -> void:
 
 	core_node = Node2D.new()
 	core_node.position = GameData.cell_to_world(GameData.CORE_CELL)
-	var core_sprite := Sprite2D.new()
+	core_sprite = Sprite2D.new()
 	if ResourceLoader.exists("res://assets/sprites_25d/homeland_core.png"):
 		core_sprite.texture = load("res://assets/sprites_25d/homeland_core.png")
 	core_sprite.scale = Vector2(0.45, 0.45)
@@ -114,45 +116,118 @@ func _spawn_hsinchu_wind_particles() -> void:
 	fx_layer.add_child(wind)
 
 func _populate_iso_ground() -> void:
+	for c in ground_layer.get_children():
+		c.queue_free()
+
+	var theme: Dictionary = GameData.ROUND_THEMES[clampi(current_round - 1, 0, GameData.ROUND_THEMES.size() - 1)]
+	var biome: String = theme["biome"]
+
 	var tex_grass: Texture2D = load("res://assets/sprites_25d/tile_grass.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_grass.png") else null
 	var tex_dirt: Texture2D = load("res://assets/sprites_25d/tile_dirt.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_dirt.png") else null
 	var tex_stone: Texture2D = load("res://assets/sprites_25d/tile_stone.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_stone.png") else null
+	var tex_asphalt: Texture2D = load("res://assets/sprites_25d/tile_asphalt.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_asphalt.png") else null
+	var tex_asphalt_moss: Texture2D = load("res://assets/sprites_25d/tile_asphalt_moss.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_asphalt_moss.png") else null
+	var tex_railway: Texture2D = load("res://assets/sprites_25d/tile_railway.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_railway.png") else null
+	var tex_sidewalk: Texture2D = load("res://assets/sprites_25d/tile_sidewalk.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_sidewalk.png") else null
+	var tex_water: Texture2D = load("res://assets/sprites_25d/tile_water.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_water.png") else null
+	var tex_sand: Texture2D = load("res://assets/sprites_25d/tile_sand.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_sand.png") else null
 
-	for sum_xy in range(GameData.GRID_SIZE * 2 - 1):
-		for x in range(GameData.GRID_SIZE):
+	# Extended boundless isometric world (-12..24) filling the entire viewport edge-to-edge
+	var outer_min: int = -12
+	var outer_max: int = GameData.GRID_SIZE + 12
+	for sum_xy in range(outer_min * 2, outer_max * 2 + 1):
+		for x in range(outer_min, outer_max + 1):
 			var y: int = sum_xy - x
-			if y < 0 or y >= GameData.GRID_SIZE:
+			if y < outer_min or y > outer_max:
 				continue
+			var pos: Vector2 = GameData.iso_to_screen(Vector2(x, y))
+			if pos.x < -140.0 or pos.x > 1420.0 or pos.y < -120.0 or pos.y > 840.0:
+				continue
+
 			var c := Vector2i(x, y)
 			var spr := Sprite2D.new()
-			if c == GameData.CORE_CELL:
-				spr.texture = tex_stone
-			elif GameData.is_buildable_cell(c):
-				spr.texture = tex_dirt if (x == GameData.CORE_CELL.x or y == GameData.CORE_CELL.y) else tex_grass
-			else:
-				spr.texture = tex_grass
-			spr.position = GameData.cell_to_world(c) + Vector2(0, 10)
+			spr.texture = _pick_biome_tile(c, biome, tex_grass, tex_dirt, tex_stone, tex_asphalt, tex_asphalt_moss, tex_railway, tex_sidewalk, tex_water, tex_sand)
+			spr.position = pos + Vector2(0, 10)
 			if spr.texture:
 				var tw: float = float(spr.texture.get_width())
 				var s: float = (GameData.ISO_TILE_W + 4.0) / maxf(1.0, tw)
 				spr.scale = Vector2(s, s)
+			# Slightly dim non-playable outer expanse so playable 13x13 arena stands out naturally
+			if not GameData.is_valid_cell(c):
+				spr.modulate = Color(0.82, 0.85, 0.82)
 			ground_layer.add_child(spr)
 
-	var props := [
-		{"tex": "res://assets/sprites_25d/prop_palm.png", "pos": Vector2(265, 165), "scale": 0.72},
-		{"tex": "res://assets/sprites_25d/prop_pine.png", "pos": Vector2(1015, 170), "scale": 0.75},
-		{"tex": "res://assets/sprites_25d/prop_fern.png", "pos": Vector2(265, 585), "scale": 0.68},
-		{"tex": "res://assets/sprites_25d/prop_palm.png", "pos": Vector2(1015, 580), "scale": 0.72},
-		{"tex": "res://assets/sprites_25d/prop_fern.png", "pos": Vector2(340, 120), "scale": 0.55},
-		{"tex": "res://assets/sprites_25d/prop_fern.png", "pos": Vector2(945, 620), "scale": 0.58},
-	]
-	for p in props:
-		if ResourceLoader.exists(p["tex"]):
-			var ps := Sprite2D.new()
-			ps.texture = load(p["tex"])
-			ps.position = p["pos"]
-			ps.scale = Vector2(p["scale"], p["scale"])
-			ground_layer.add_child(ps)
+			# Scatter thematic decorative props outside the playable 13x13 diamond
+			if not GameData.is_valid_cell(c):
+				var h: int = absi(x * 73856093 ^ y * 19349663) % 100
+				if h < 14:
+					var prop_path := _pick_biome_prop(biome, h)
+					if prop_path != "" and ResourceLoader.exists(prop_path):
+						var ps := Sprite2D.new()
+						ps.texture = load(prop_path)
+						ps.position = pos + Vector2(0, -14)
+						ps.scale = Vector2(0.58, 0.58)
+						ground_layer.add_child(ps)
+
+func _pick_biome_tile(c: Vector2i, biome: String, grass: Texture2D, dirt: Texture2D, stone: Texture2D, asphalt: Texture2D, asphalt_moss: Texture2D, railway: Texture2D, sidewalk: Texture2D, water: Texture2D, sand: Texture2D) -> Texture2D:
+	var h: int = absi(c.x * 31 + c.y * 17) % 10
+	match biome:
+		"station", "railway":
+			if c.y == 3 or (biome == "railway" and c.y == 9):
+				return railway
+			if c.x == 6 or c.y == 8:
+				return asphalt if h < 6 else asphalt_moss
+			if GameData.is_buildable_cell(c):
+				return sidewalk if h < 7 else asphalt_moss
+			return asphalt_moss if h < 3 else grass
+		"eastgate", "temple":
+			if c == GameData.CORE_CELL or GameData.is_buildable_cell(c):
+				return stone if h < 7 else sidewalk
+			if c.x == 6 or c.y == 6:
+				return asphalt_moss
+			return grass if h < 7 else dirt
+		"sciencepark":
+			if c.x == 6 or c.y == 6 or GameData.is_buildable_cell(c):
+				return asphalt if h < 5 else sidewalk
+			return asphalt_moss if h < 6 else grass
+		"lake":
+			if c.x <= 1 or c.y >= 11:
+				return water
+			if c.x == 2 or c.y == 10:
+				return sand
+			return dirt if GameData.is_buildable_cell(c) else grass
+		"harbor":
+			if c.y <= 1 or c.x >= 11:
+				return water
+			if GameData.is_buildable_cell(c):
+				return stone if h < 4 else sand
+			return sand if h < 6 else grass
+		_:
+			if c == GameData.CORE_CELL:
+				return stone
+			if GameData.is_buildable_cell(c):
+				return dirt if (c.x == GameData.CORE_CELL.x or c.y == GameData.CORE_CELL.y) else grass
+			return grass
+
+func _pick_biome_prop(biome: String, seed_val: int) -> String:
+	match biome:
+		"station", "railway":
+			if seed_val < 5: return "res://assets/sprites_25d/prop_broken_tree.png"
+			if seed_val < 9: return "res://assets/sprites_25d/prop_rail_signal.png"
+			return "res://assets/sprites_25d/prop_fern.png"
+		"sciencepark":
+			if seed_val < 5: return "res://assets/sprites_25d/prop_broken_tree.png"
+			if seed_val < 9: return "res://assets/sprites_25d/prop_tarpit.png"
+			return "res://assets/sprites_25d/prop_rock.png"
+		"lake", "harbor":
+			if seed_val < 5: return "res://assets/sprites_25d/prop_palm.png"
+			if seed_val < 10: return "res://assets/sprites_25d/prop_log.png"
+			return "res://assets/sprites_25d/prop_bush.png"
+		_:
+			if seed_val < 4: return "res://assets/sprites_25d/prop_pine.png"
+			if seed_val < 8: return "res://assets/sprites_25d/prop_fern.png"
+			if seed_val < 11: return "res://assets/sprites_25d/prop_fossil.png"
+			return "res://assets/sprites_25d/prop_rock.png"
 
 func _build_hud() -> void:
 	var canvas := CanvasLayer.new()
@@ -186,7 +261,7 @@ func _build_hud() -> void:
 	title_box.add_theme_constant_override("separation", 0)
 	top_hbox.add_child(title_box)
 
-	var lbl_world := Label.new()
+	lbl_world = Label.new()
 	lbl_world.text = "新竹遺址 · 龍族復興紀元"
 	lbl_world.add_theme_font_size_override("font_size", 12)
 	lbl_world.modulate = Color(0.65, 0.85, 0.72)
@@ -507,6 +582,15 @@ func _init_new_game() -> void:
 
 func _enter_prep_phase() -> void:
 	current_phase = GameData.Phase.PREP
+	_populate_iso_ground()
+	var theme: Dictionary = GameData.ROUND_THEMES[clampi(current_round - 1, 0, GameData.ROUND_THEMES.size() - 1)]
+	if lbl_world:
+		lbl_world.text = theme["name_zh"]
+	if core_sprite and ResourceLoader.exists(theme["core"]):
+		core_sprite.texture = load(theme["core"])
+		var tex_w: float = float(core_sprite.texture.get_width())
+		var s: float = 114.0 / maxf(1.0, tex_w)
+		core_sprite.scale = Vector2(s, s)
 	starter_dino.reset_for_prep(GameData.cell_to_world(GameData.CORE_CELL))
 	for t in placed_towers.values():
 		if is_instance_valid(t):
@@ -519,6 +603,7 @@ func _enter_prep_phase() -> void:
 
 func _refresh_ui() -> void:
 	lbl_round.text = "第 %d / 10 波" % current_round
+
 	if current_phase == GameData.Phase.PREP:
 		lbl_phase.text = "【備戰整頓】"
 		lbl_phase.modulate = Color(0.45, 0.95, 0.65)
@@ -1079,6 +1164,13 @@ func _iso_diamond_points(center: Vector2) -> PackedVector2Array:
 func _draw() -> void:
 	# Overgrown post-human Hsinchu jungle slate backdrop (covers any aspect ratio)
 	draw_rect(Rect2(-2000, -2000, 6000, 6000), Color(0.11, 0.16, 0.13))
+
+	# Draw playable 13x13 arena boundary diamond so controllable area is always clear
+	var p_top := GameData.iso_to_screen(Vector2(-0.5, -0.5))
+	var p_right := GameData.iso_to_screen(Vector2(GameData.GRID_SIZE - 0.5, -0.5))
+	var p_bot := GameData.iso_to_screen(Vector2(GameData.GRID_SIZE - 0.5, GameData.GRID_SIZE - 0.5))
+	var p_left := GameData.iso_to_screen(Vector2(-0.5, GameData.GRID_SIZE - 0.5))
+	draw_polyline(PackedVector2Array([p_top, p_right, p_bot, p_left, p_top]), Color(0.95, 0.85, 0.45, 0.55), 2.5)
 
 	if current_phase == GameData.Phase.PREP:
 		for x in range(GameData.GRID_SIZE):

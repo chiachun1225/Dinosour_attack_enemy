@@ -295,6 +295,19 @@ const WAVES: Array = [
 	{"round": 10, "boss": "tyrannosaurus",      "minions": ["spinosaurus", "ankylosaurus", "pteranodon"], "count": 28, "interval": 0.9, "hp_mult": 1.8, "boss_hp": 1880, "wood_nodes": 5, "ore_nodes": 4},
 ]
 
+const ROUND_THEMES: Array = [
+	{"name_zh": "新竹火車站 · 站前破碎大道", "biome": "station", "core": "res://assets/sprites_25d/homeland_core.png"},
+	{"name_zh": "東門城 · 迎曦門古石廣場", "biome": "eastgate", "core": "res://assets/sprites_25d/landmark_furnace.png"},
+	{"name_zh": "竹科遺址 · 荒廢晶圓大道", "biome": "sciencepark", "core": "res://assets/sprites_25d/landmark_workbench.png"},
+	{"name_zh": "清大成功湖 · 翠綠湖畔林地", "biome": "lake", "core": "res://assets/sprites_25d/landmark_watertower.png"},
+	{"name_zh": "南寮漁港 · 海岸沙洲防線", "biome": "harbor", "core": "res://assets/sprites_25d/landmark_shelter.png"},
+	{"name_zh": "十八尖山 · 原始叢林營火", "biome": "mountain", "core": "res://assets/sprites_25d/landmark_campfire.png"},
+	{"name_zh": "新竹動物園 · 古龍蛋孵化區", "biome": "zoo", "core": "res://assets/sprites_25d/landmark_eggnest.png"},
+	{"name_zh": "城隍廟古街 · 苔蘚石板道", "biome": "temple", "core": "res://assets/sprites_25d/landmark_furnace.png"},
+	{"name_zh": "頭前溪鐵橋 · 斷裂軌道區", "biome": "railway", "core": "res://assets/sprites_25d/homeland_core.png"},
+	{"name_zh": "新竹龍族聖殿 · 終極決戰", "biome": "sanctuary", "core": "res://assets/sprites_25d/homeland_core.png"},
+]
+
 static func iso_to_screen(grid_pos: Vector2) -> Vector2:
 	var sx: float = ISO_ORIGIN.x + (grid_pos.x - grid_pos.y) * (ISO_TILE_W * 0.5)
 	var sy: float = ISO_ORIGIN.y + (grid_pos.x + grid_pos.y) * (ISO_TILE_H * 0.5)
