@@ -99,8 +99,6 @@ func _process(delta: float) -> void:
 			anim_timer += delta * 5.0
 			sprite.frame = int(anim_timer) % 6
 
-	queue_redraw()
-
 func _try_cast_skill(dmg_mult: float) -> bool:
 	var target = main_ref.find_nearest_enemy(position, maxf(attack_range, 160.0))
 	match dino_id:

@@ -71,7 +71,7 @@ func _process(delta: float) -> void:
 			modulate = Color.WHITE
 			emit_signal("hp_changed", hp, max_hp)
 			emit_signal("rest_state_changed", false, 0.0)
-		queue_redraw()
+			queue_redraw()
 		return
 
 	var move_vec: Vector2 = touch_move_vec
@@ -116,8 +116,6 @@ func _process(delta: float) -> void:
 			sprite.frame = int(anim_timer) % 6
 		else:
 			sprite.frame = 0
-
-	queue_redraw()
 
 func is_dashing() -> bool:
 	return false

@@ -32,7 +32,9 @@ var resource_spawn_timer: float = 0.0
 var active_enemies: Array[Node2D] = []
 var active_resources: Array[Node2D] = []
 
-var ground_layer: Node2D
+var ground_viewport: SubViewport
+var ground_container: Node2D
+var ground_display: Sprite2D
 var prep_overlay: Node2D
 var entities_layer: Node2D
 var fx_layer: Node2D
@@ -71,8 +73,21 @@ func _ready() -> void:
 	_init_new_game()
 
 func _build_scene_layers() -> void:
-	ground_layer = Node2D.new()
-	add_child(ground_layer)
+	ground_viewport = SubViewport.new()
+	ground_viewport.size = Vector2i(1600, 960)
+	ground_viewport.transparent_bg = true
+	ground_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(ground_viewport)
+
+	ground_container = Node2D.new()
+	ground_container.position = Vector2(160, 120)
+	ground_viewport.add_child(ground_container)
+
+	ground_display = Sprite2D.new()
+	ground_display.texture = ground_viewport.get_texture()
+	ground_display.position = Vector2(640, 360)
+	add_child(ground_display)
+
 	_populate_iso_ground()
 
 	prep_overlay = Node2D.new()
@@ -121,7 +136,7 @@ func _spawn_hsinchu_wind_particles() -> void:
 	fx_layer.add_child(wind)
 
 func _populate_iso_ground() -> void:
-	for c in ground_layer.get_children():
+	for c in ground_container.get_children():
 		c.queue_free()
 
 	var theme: Dictionary = GameData.ROUND_THEMES[clampi(current_round - 1, 0, GameData.ROUND_THEMES.size() - 1)]
@@ -147,7 +162,7 @@ func _populate_iso_ground() -> void:
 			if y < outer_min or y > outer_max:
 				continue
 			var pos: Vector2 = GameData.iso_to_screen(Vector2(x, y))
-			if pos.x < -140.0 or pos.x > 1420.0 or pos.y < -120.0 or pos.y > 840.0:
+			if pos.x < -180.0 or pos.x > 1460.0 or pos.y < -140.0 or pos.y > 860.0:
 				continue
 
 			var c := Vector2i(x, y)
@@ -158,7 +173,7 @@ func _populate_iso_ground() -> void:
 				var tw: float = float(spr.texture.get_width())
 				var s: float = (GameData.ISO_TILE_W + 4.0) / maxf(1.0, tw)
 				spr.scale = Vector2(s, s)
-			ground_layer.add_child(spr)
+			ground_container.add_child(spr)
 
 			# Scatter thematic decorative props outside the playable 13x13 diamond
 			if not GameData.is_valid_cell(c):
@@ -170,7 +185,9 @@ func _populate_iso_ground() -> void:
 						ps.texture = load(prop_path)
 						ps.position = pos + Vector2(0, -14)
 						ps.scale = Vector2(0.62, 0.62)
-						ground_layer.add_child(ps)
+						ground_container.add_child(ps)
+
+	ground_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _pick_biome_tile(c: Vector2i, biome: String, grass: Texture2D, dirt: Texture2D, stone: Texture2D, asphalt: Texture2D, asphalt_moss: Texture2D, railway: Texture2D, sidewalk: Texture2D, water: Texture2D, sand: Texture2D, rubble: Texture2D) -> Texture2D:
 	var h: int = absi(c.x * 31 + c.y * 17) % 10
@@ -222,25 +239,22 @@ func _pick_biome_tile(c: Vector2i, biome: String, grass: Texture2D, dirt: Textur
 func _pick_biome_prop(biome: String, seed_val: int) -> String:
 	match biome:
 		"station", "railway":
-			if seed_val < 5: return "res://assets/sprites_25d/prop_ruin_wall.png"
-			if seed_val < 9: return "res://assets/sprites_25d/prop_rusted_car.png"
-			if seed_val < 13: return "res://assets/sprites_25d/prop_broken_tree.png"
-			if seed_val < 16: return "res://assets/sprites_25d/prop_rail_signal.png"
+			if seed_val < 5: return "res://assets/sprites_25d/prop_rock.png"
+			if seed_val < 9: return "res://assets/sprites_25d/prop_fossil.png"
+			if seed_val < 13: return "res://assets/sprites_25d/prop_log.png"
 			return "res://assets/sprites_25d/prop_fern.png"
 		"sciencepark":
-			if seed_val < 5: return "res://assets/sprites_25d/prop_ruin_wall.png"
-			if seed_val < 9: return "res://assets/sprites_25d/prop_rusted_car.png"
-			if seed_val < 13: return "res://assets/sprites_25d/prop_broken_tree.png"
-			return "res://assets/sprites_25d/prop_tarpit.png"
+			if seed_val < 5: return "res://assets/sprites_25d/prop_tarpit.png"
+			if seed_val < 10: return "res://assets/sprites_25d/prop_fossil.png"
+			return "res://assets/sprites_25d/prop_rock.png"
 		"lake", "harbor":
 			if seed_val < 5: return "res://assets/sprites_25d/prop_palm.png"
 			if seed_val < 10: return "res://assets/sprites_25d/prop_log.png"
-			if seed_val < 14: return "res://assets/sprites_25d/prop_rusted_car.png"
 			return "res://assets/sprites_25d/prop_rock.png"
 		_:
-			if seed_val < 5: return "res://assets/sprites_25d/prop_ruin_wall.png"
-			if seed_val < 9: return "res://assets/sprites_25d/prop_broken_tree.png"
-			if seed_val < 13: return "res://assets/sprites_25d/prop_fossil.png"
+			if seed_val < 4: return "res://assets/sprites_25d/prop_pine.png"
+			if seed_val < 8: return "res://assets/sprites_25d/prop_fern.png"
+			if seed_val < 12: return "res://assets/sprites_25d/prop_fossil.png"
 			return "res://assets/sprites_25d/prop_rock.png"
 
 func _build_hud() -> void:

@@ -70,7 +70,6 @@ func _process(delta: float) -> void:
 		slow_timer -= delta
 	if stun_timer > 0.0:
 		stun_timer -= delta
-		queue_redraw()
 		return
 
 	attack_timer = maxf(0.0, attack_timer - delta)
@@ -110,8 +109,6 @@ func _process(delta: float) -> void:
 		else:
 			anim_timer += delta * 9.0
 			sprite.frame = int(anim_timer) % 6
-
-	queue_redraw()
 
 func apply_poison(dps: float, duration: float) -> void:
 	poison_dps = maxf(poison_dps, dps)
