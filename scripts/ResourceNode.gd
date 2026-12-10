@@ -12,7 +12,7 @@ var lifetime: float = 15.0
 var max_lifetime: float = 15.0
 var gather_progress: float = 0.0
 const GATHER_TIME: float = 0.50
-const PICKUP_RADIUS: float = 46.0
+const PICKUP_RADIUS: float = 80.0
 
 var sprite: Sprite2D
 var starter_ref: Node2D = null
@@ -29,8 +29,8 @@ func _ready() -> void:
 	var tex_path := "res://assets/sprites_25d/res_wood.png" if res_type == "wood" else "res://assets/sprites_25d/res_ore.png"
 	if ResourceLoader.exists(tex_path):
 		sprite.texture = load(tex_path)
-	sprite.scale = Vector2(0.50, 0.50)
-	sprite.position = Vector2(0, -10)
+	sprite.scale = Vector2(0.85, 0.85)
+	sprite.position = Vector2(0, -18)
 	add_child(sprite)
 
 func _process(delta: float) -> void:
@@ -57,13 +57,13 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 18.0, Color(0.05, 0.04, 0.03, 0.32))
+	draw_circle(Vector2.ZERO, 30.0, Color(0.05, 0.04, 0.03, 0.32))
 	var life_ratio: float = clampf(lifetime / max_lifetime, 0.0, 1.0)
 	var ring_col := Color(0.98, 0.84, 0.28, 0.92) if life_ratio > 0.3 else Color(1.0, 0.25, 0.25, 0.95)
-	draw_arc(Vector2.ZERO, 24.0, -PI * 0.5, -PI * 0.5 + TAU * life_ratio, 24, ring_col, 3.0)
+	draw_arc(Vector2.ZERO, 40.0, -PI * 0.5, -PI * 0.5 + TAU * life_ratio, 24, ring_col, 4.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	if gather_progress > 0.0:
 		var gp: float = clampf(gather_progress / GATHER_TIME, 0.0, 1.0)
-		draw_rect(Rect2(-20.0, -34.0, 40.0, 5.0), Color(0, 0, 0, 0.8))
-		draw_rect(Rect2(-20.0, -34.0, 40.0 * gp, 5.0), Color(0.3, 1.0, 0.6))
+		draw_rect(Rect2(-32.0, -56.0, 64.0, 8.0), Color(0, 0, 0, 0.8))
+		draw_rect(Rect2(-32.0, -56.0, 64.0 * gp, 8.0), Color(0.3, 1.0, 0.6))

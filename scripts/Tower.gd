@@ -35,8 +35,8 @@ func _ready() -> void:
 	sprite = Sprite2D.new()
 	if ResourceLoader.exists(data["sprite_path"]):
 		sprite.texture = load(data["sprite_path"])
-	sprite.scale = Vector2(0.38, 0.38)
-	sprite.position = Vector2(0, -14)
+	sprite.scale = Vector2(0.70, 0.70)
+	sprite.position = Vector2(0, -24)
 	add_child(sprite)
 
 func _process(delta: float) -> void:
@@ -100,12 +100,12 @@ func apply_shield(duration: float) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 22.0, Color(0.05, 0.04, 0.03, 0.35))
+	draw_circle(Vector2.ZERO, 36.0, Color(0.05, 0.04, 0.03, 0.35))
 	if shield_timer > 0.0:
-		draw_arc(Vector2.ZERO, 26.0, 0.0, TAU, 20, Color(0.35, 0.8, 1.0, 0.85), 3.0)
+		draw_arc(Vector2.ZERO, 44.0, 0.0, TAU, 20, Color(0.35, 0.8, 1.0, 0.85), 4.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	var bar_w: float = 40.0
+	var bar_w: float = 68.0
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
-	draw_rect(Rect2(-bar_w * 0.5, -46.0, bar_w, 4.5), Color(0.1, 0.1, 0.1, 0.85))
-	draw_rect(Rect2(-bar_w * 0.5, -46.0, bar_w * ratio, 4.5), Color(0.35, 0.78, 1.0))
+	draw_rect(Rect2(-bar_w * 0.5, -76.0, bar_w, 8.0), Color(0.1, 0.1, 0.1, 0.85))
+	draw_rect(Rect2(-bar_w * 0.5, -76.0, bar_w * ratio, 8.0), Color(0.35, 0.78, 1.0))

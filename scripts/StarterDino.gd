@@ -40,8 +40,8 @@ func _ready() -> void:
 		sprite.hframes = 6
 		sprite.vframes = 2
 		sprite.frame = 0
-	sprite.scale = Vector2(0.42, 0.42)
-	sprite.position = Vector2(0, -15)
+	sprite.scale = Vector2(0.76, 0.76)
+	sprite.position = Vector2(0, -26)
 	add_child(sprite)
 	emit_signal("hp_changed", hp, max_hp)
 
@@ -151,12 +151,12 @@ func heal(amount: float) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 20.0, Color(0.05, 0.04, 0.03, 0.35))
+	draw_circle(Vector2.ZERO, 34.0, Color(0.05, 0.04, 0.03, 0.35))
 	var ring_color := Color(0.25, 0.98, 0.72, 0.9) if not is_resting else Color(0.9, 0.3, 0.3, 0.75)
-	draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 24, ring_color, 3.0)
+	draw_arc(Vector2.ZERO, 40.0, 0.0, TAU, 24, ring_color, 4.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	var bar_w: float = 42.0
+	var bar_w: float = 68.0
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
-	draw_rect(Rect2(-bar_w * 0.5, -46.0, bar_w, 5.0), Color(0.1, 0.1, 0.1, 0.8))
-	draw_rect(Rect2(-bar_w * 0.5, -46.0, bar_w * ratio, 5.0), Color(0.25, 0.95, 0.55))
+	draw_rect(Rect2(-bar_w * 0.5, -76.0, bar_w, 8.0), Color(0.1, 0.1, 0.1, 0.8))
+	draw_rect(Rect2(-bar_w * 0.5, -76.0, bar_w * ratio, 8.0), Color(0.25, 0.95, 0.55))

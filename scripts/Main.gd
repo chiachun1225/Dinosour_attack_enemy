@@ -37,9 +37,7 @@ var resource_spawn_timer: float = 0.0
 var active_enemies: Array[Node2D] = []
 var active_resources: Array[Node2D] = []
 
-var ground_viewport: SubViewport
-var ground_container: Node2D
-var ground_display: Sprite2D
+var map_sprite: Sprite2D
 var prep_overlay: Node2D
 var entities_layer: Node2D
 var fx_layer: Node2D
@@ -71,28 +69,17 @@ var dpad_dir_state: Dictionary = {"up": false, "down": false, "left": false, "ri
 func _ready() -> void:
 	randomize()
 	cam = Camera2D.new()
-	cam.position = GameData.cell_to_world(GameData.CORE_CELL)
-	cam.zoom = Vector2(0.85, 0.85)
+	cam.position = Vector2(1280, 720)
+	cam.zoom = Vector2(1.0, 1.0)
 	add_child(cam)
 	_build_hud()
 	_build_scene_layers()
 	_init_new_game()
 
 func _build_scene_layers() -> void:
-	ground_viewport = SubViewport.new()
-	ground_viewport.size = Vector2i(2200, 1300)
-	ground_viewport.transparent_bg = true
-	ground_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	add_child(ground_viewport)
-
-	ground_container = Node2D.new()
-	ground_container.position = Vector2(460, 290)
-	ground_viewport.add_child(ground_container)
-
-	ground_display = Sprite2D.new()
-	ground_display.texture = ground_viewport.get_texture()
-	ground_display.position = Vector2(640, 360)
-	add_child(ground_display)
+	map_sprite = Sprite2D.new()
+	map_sprite.position = Vector2(1280, 720)
+	add_child(map_sprite)
 
 	prep_overlay = Node2D.new()
 	prep_overlay.draw.connect(_draw_prep_overlay)
@@ -109,8 +96,8 @@ func _build_scene_layers() -> void:
 	core_sprite = Sprite2D.new()
 	if ResourceLoader.exists("res://assets/sprites_25d/homeland_core.png"):
 		core_sprite.texture = load("res://assets/sprites_25d/homeland_core.png")
-	core_sprite.scale = Vector2(0.45, 0.45)
-	core_sprite.position = Vector2(0, -34)
+	core_sprite.scale = Vector2(0.85, 0.85)
+	core_sprite.position = Vector2(0, -64)
 	core_node.add_child(core_sprite)
 	entities_layer.add_child(core_node)
 
@@ -126,74 +113,34 @@ func _build_scene_layers() -> void:
 
 func _spawn_hsinchu_wind_particles() -> void:
 	var wind := CPUParticles2D.new()
-	wind.position = Vector2(180, 360)
+	wind.position = Vector2(260, 720)
 	wind.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	wind.emission_rect_extents = Vector2(40, 320)
+	wind.emission_rect_extents = Vector2(80, 680)
 	wind.direction = Vector2(1.0, 0.18)
 	wind.spread = 10.0
-	wind.gravity = Vector2(0, 4)
-	wind.initial_velocity_min = 65.0
-	wind.initial_velocity_max = 120.0
-	wind.scale_amount_min = 2.0
-	wind.scale_amount_max = 4.0
+	wind.gravity = Vector2(0, 6)
+	wind.initial_velocity_min = 120.0
+	wind.initial_velocity_max = 220.0
+	wind.scale_amount_min = 3.0
+	wind.scale_amount_max = 6.0
 	wind.color = Color(0.75, 0.92, 0.62, 0.35)
-	wind.lifetime = 8.0
-	wind.amount = 28
+	wind.lifetime = 9.0
+	wind.amount = 32
 	fx_layer.add_child(wind)
 
 func _populate_iso_ground() -> void:
-	for c in ground_container.get_children():
-		c.queue_free()
-
 	var theme: Dictionary = GameData.ROUND_THEMES[clampi(current_round - 1, 0, GameData.ROUND_THEMES.size() - 1)]
 	var biome: String = theme["biome"]
-
-	var tex_grass: Texture2D = load("res://assets/sprites_25d/tile_grass.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_grass.png") else null
-	var tex_dirt: Texture2D = load("res://assets/sprites_25d/tile_dirt.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_dirt.png") else null
-	var tex_stone: Texture2D = load("res://assets/sprites_25d/tile_stone.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_stone.png") else null
-	var tex_asphalt: Texture2D = load("res://assets/sprites_25d/tile_asphalt.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_asphalt.png") else null
-	var tex_asphalt_moss: Texture2D = load("res://assets/sprites_25d/tile_asphalt_moss.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_asphalt_moss.png") else null
-	var tex_railway: Texture2D = load("res://assets/sprites_25d/tile_railway.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_railway.png") else null
-	var tex_sidewalk: Texture2D = load("res://assets/sprites_25d/tile_sidewalk.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_sidewalk.png") else null
-	var tex_water: Texture2D = load("res://assets/sprites_25d/tile_water.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_water.png") else null
-	var tex_sand: Texture2D = load("res://assets/sprites_25d/tile_sand.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_sand.png") else null
-	var tex_rubble: Texture2D = load("res://assets/sprites_25d/tile_rubble.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_rubble.png") else null
-
-	# Extended boundless isometric world (-12..32) filling the entire viewport even when zoomed out
-	var outer_min: int = -12
-	var outer_max: int = GameData.GRID_SIZE + 12
-	for sum_xy in range(outer_min * 2, outer_max * 2 + 1):
-		for x in range(outer_min, outer_max + 1):
-			var y: int = sum_xy - x
-			if y < outer_min or y > outer_max:
-				continue
-			var pos: Vector2 = GameData.iso_to_screen(Vector2(x, y))
-			if pos.x < -420.0 or pos.x > 1700.0 or pos.y < -260.0 or pos.y > 1000.0:
-				continue
-
-			var c := Vector2i(x, y)
-			var spr := Sprite2D.new()
-			spr.texture = _pick_biome_tile(c, biome, tex_grass, tex_dirt, tex_stone, tex_asphalt, tex_asphalt_moss, tex_railway, tex_sidewalk, tex_water, tex_sand, tex_rubble)
-			spr.position = pos + Vector2(0, 10)
-			if spr.texture:
-				var tw: float = float(spr.texture.get_width())
-				var s: float = (GameData.ISO_TILE_W + 4.0) / maxf(1.0, tw)
-				spr.scale = Vector2(s, s)
-			ground_container.add_child(spr)
-
-			# Scatter thematic decorative props outside the playable 13x13 diamond
-			if not GameData.is_valid_cell(c):
-				var h: int = absi(x * 73856093 ^ y * 19349663) % 100
-				if h < 18:
-					var prop_path := _pick_biome_prop(biome, h)
-					if prop_path != "" and ResourceLoader.exists(prop_path):
-						var ps := Sprite2D.new()
-						ps.texture = load(prop_path)
-						ps.position = pos + Vector2(0, -14)
-						ps.scale = Vector2(0.62, 0.62)
-						ground_container.add_child(ps)
-
-	ground_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var map_path: String = theme.get("map", "res://assets/maps/map_city_rail.jpg")
+	if not ResourceLoader.exists(map_path):
+		map_path = "res://assets/maps/map_city_rail.jpg"
+	if map_sprite and ResourceLoader.exists(map_path):
+		map_sprite.texture = load(map_path)
+		if map_sprite.texture:
+			var tw: float = float(map_sprite.texture.get_width())
+			var th: float = float(map_sprite.texture.get_height())
+			var s: float = maxf(3200.0 / maxf(1.0, tw), 1800.0 / maxf(1.0, th))
+			map_sprite.scale = Vector2(s, s)
 	_generate_chokepoints_and_flow(biome)
 
 func _generate_chokepoints_and_flow(biome: String) -> void:
@@ -231,8 +178,8 @@ func _generate_chokepoints_and_flow(biome: String) -> void:
 			if ob_tex:
 				var ob := Sprite2D.new()
 				ob.texture = ob_tex
-				ob.position = GameData.cell_to_world(c) + Vector2(0, -12)
-				ob.scale = Vector2(0.52, 0.52)
+				ob.position = GameData.cell_to_world(c) + Vector2(0, -20)
+				ob.scale = Vector2(0.92, 0.92)
 				entities_layer.add_child(ob)
 				obstacle_nodes.append(ob)
 
@@ -350,56 +297,56 @@ func _build_hud() -> void:
 	# --- TOP COMMAND BANNER ---
 	var top_bar := PanelContainer.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_bottom = 58.0
+	top_bar.offset_bottom = 94.0
 	var top_sb := StyleBoxFlat.new()
 	top_sb.bg_color = Color(0.07, 0.09, 0.10, 0.78)
-	top_sb.border_width_bottom = 4
+	top_sb.border_width_bottom = 5
 	top_sb.border_color = Color(0.42, 0.76, 0.56, 0.9)
-	top_sb.content_margin_left = 14.0
-	top_sb.content_margin_right = 14.0
-	top_sb.content_margin_top = 6.0
-	top_sb.content_margin_bottom = 6.0
+	top_sb.content_margin_left = 24.0
+	top_sb.content_margin_right = 24.0
+	top_sb.content_margin_top = 10.0
+	top_sb.content_margin_bottom = 10.0
 	top_bar.add_theme_stylebox_override("panel", top_sb)
 	ui_root.add_child(top_bar)
 
 	var top_hbox := HBoxContainer.new()
-	top_hbox.add_theme_constant_override("separation", 18)
+	top_hbox.add_theme_constant_override("separation", 34)
 	top_bar.add_child(top_hbox)
 
 	var title_box := VBoxContainer.new()
-	title_box.add_theme_constant_override("separation", 0)
+	title_box.add_theme_constant_override("separation", 2)
 	top_hbox.add_child(title_box)
 
 	lbl_world = Label.new()
 	lbl_world.text = "新竹遺址 · 龍族復興紀元"
-	lbl_world.add_theme_font_size_override("font_size", 12)
+	lbl_world.add_theme_font_size_override("font_size", 20)
 	lbl_world.modulate = Color(0.65, 0.85, 0.72)
 	title_box.add_child(lbl_world)
 
 	lbl_round = Label.new()
-	lbl_round.add_theme_font_size_override("font_size", 19)
+	lbl_round.add_theme_font_size_override("font_size", 32)
 	lbl_round.modulate = Color(0.98, 0.86, 0.52)
 	title_box.add_child(lbl_round)
 
 	lbl_phase = Label.new()
-	lbl_phase.add_theme_font_size_override("font_size", 17)
+	lbl_phase.add_theme_font_size_override("font_size", 28)
 	lbl_phase.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top_hbox.add_child(lbl_phase)
 
 	# Wood & Ore with icons
 	var res_hbox := HBoxContainer.new()
-	res_hbox.add_theme_constant_override("separation", 10)
+	res_hbox.add_theme_constant_override("separation", 16)
 	top_hbox.add_child(res_hbox)
 
 	if ResourceLoader.exists("res://assets/sprites_25d/res_wood.png"):
 		var w_icon := TextureRect.new()
 		w_icon.texture = load("res://assets/sprites_25d/res_wood.png")
-		w_icon.custom_minimum_size = Vector2(28, 28)
+		w_icon.custom_minimum_size = Vector2(46, 46)
 		w_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		w_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		res_hbox.add_child(w_icon)
 	lbl_wood = Label.new()
-	lbl_wood.add_theme_font_size_override("font_size", 17)
+	lbl_wood.add_theme_font_size_override("font_size", 28)
 	lbl_wood.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl_wood.modulate = Color(0.95, 0.80, 0.55)
 	res_hbox.add_child(lbl_wood)
@@ -407,28 +354,28 @@ func _build_hud() -> void:
 	if ResourceLoader.exists("res://assets/sprites_25d/res_ore.png"):
 		var o_icon := TextureRect.new()
 		o_icon.texture = load("res://assets/sprites_25d/res_ore.png")
-		o_icon.custom_minimum_size = Vector2(28, 28)
+		o_icon.custom_minimum_size = Vector2(46, 46)
 		o_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		o_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		res_hbox.add_child(o_icon)
 	lbl_ore = Label.new()
-	lbl_ore.add_theme_font_size_override("font_size", 17)
+	lbl_ore.add_theme_font_size_override("font_size", 28)
 	lbl_ore.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl_ore.modulate = Color(0.62, 0.88, 1.0)
 	res_hbox.add_child(lbl_ore)
 
 	# Core HP ProgressBar
 	var core_box := VBoxContainer.new()
-	core_box.custom_minimum_size = Vector2(210, 0)
-	core_box.add_theme_constant_override("separation", 2)
+	core_box.custom_minimum_size = Vector2(360, 0)
+	core_box.add_theme_constant_override("separation", 4)
 	top_hbox.add_child(core_box)
 
 	lbl_core_hp = Label.new()
-	lbl_core_hp.add_theme_font_size_override("font_size", 13)
+	lbl_core_hp.add_theme_font_size_override("font_size", 22)
 	core_box.add_child(lbl_core_hp)
 
 	pb_core_hp = ProgressBar.new()
-	pb_core_hp.custom_minimum_size = Vector2(210, 14)
+	pb_core_hp.custom_minimum_size = Vector2(360, 22)
 	pb_core_hp.max_value = GameData.CORE_MAX_HP
 	pb_core_hp.value = GameData.CORE_MAX_HP
 	pb_core_hp.show_percentage = false
@@ -436,16 +383,16 @@ func _build_hud() -> void:
 
 	# Starter Dino HP ProgressBar
 	var st_box := VBoxContainer.new()
-	st_box.custom_minimum_size = Vector2(185, 0)
-	st_box.add_theme_constant_override("separation", 2)
+	st_box.custom_minimum_size = Vector2(320, 0)
+	st_box.add_theme_constant_override("separation", 4)
 	top_hbox.add_child(st_box)
 
 	lbl_starter_status = Label.new()
-	lbl_starter_status.add_theme_font_size_override("font_size", 13)
+	lbl_starter_status.add_theme_font_size_override("font_size", 22)
 	st_box.add_child(lbl_starter_status)
 
 	pb_starter_hp = ProgressBar.new()
-	pb_starter_hp.custom_minimum_size = Vector2(185, 14)
+	pb_starter_hp.custom_minimum_size = Vector2(320, 22)
 	pb_starter_hp.max_value = 190.0
 	pb_starter_hp.value = 190.0
 	pb_starter_hp.show_percentage = false
@@ -461,35 +408,36 @@ func _build_hud() -> void:
 	# --- LEFT PANEL: 遺跡防禦工事 ---
 	var left_panel := PanelContainer.new()
 	left_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	left_panel.offset_left = 8.0
-	left_panel.offset_top = 66.0
-	left_panel.offset_right = 226.0
-	left_panel.offset_bottom = -12.0
+	left_panel.offset_left = 14.0
+	left_panel.offset_top = 110.0
+	left_panel.offset_right = 406.0
+	left_panel.offset_bottom = -20.0
 	ui_root.add_child(left_panel)
 
 	var left_vbox := VBoxContainer.new()
-	left_vbox.add_theme_constant_override("separation", 8)
+	left_vbox.add_theme_constant_override("separation", 12)
 	left_panel.add_child(left_vbox)
 
 	var build_title := Label.new()
 	build_title.text = "遺跡防禦工事"
-	build_title.add_theme_font_size_override("font_size", 18)
+	build_title.add_theme_font_size_override("font_size", 30)
 	build_title.modulate = Color(0.96, 0.82, 0.45)
 	left_vbox.add_child(build_title)
 
 	var build_sub := Label.new()
 	build_sub.text = "竹科殘骸 × 龍族鍛造武器"
-	build_sub.add_theme_font_size_override("font_size", 12)
+	build_sub.add_theme_font_size_override("font_size", 18)
 	build_sub.modulate = Color(0.62, 0.78, 0.68)
 	left_vbox.add_child(build_sub)
 
 	build_list_vbox = VBoxContainer.new()
-	build_list_vbox.add_theme_constant_override("separation", 7)
+	build_list_vbox.add_theme_constant_override("separation", 12)
 	left_vbox.add_child(build_list_vbox)
 
 	var btn_sell := Button.new()
 	btn_sell.text = "拆除工事 (全額退還 100%)"
-	btn_sell.custom_minimum_size = Vector2(0, 36)
+	btn_sell.custom_minimum_size = Vector2(0, 62)
+	btn_sell.add_theme_font_size_override("font_size", 22)
 	btn_sell.pressed.connect(func(): _select_tool("sell"))
 	left_vbox.add_child(btn_sell)
 
@@ -498,8 +446,8 @@ func _build_hud() -> void:
 	left_vbox.add_child(spacer)
 
 	btn_start_wave = Button.new()
-	btn_start_wave.custom_minimum_size = Vector2(0, 54)
-	btn_start_wave.add_theme_font_size_override("font_size", 17)
+	btn_start_wave.custom_minimum_size = Vector2(0, 88)
+	btn_start_wave.add_theme_font_size_override("font_size", 28)
 	var cta_sb := StyleBoxFlat.new()
 	cta_sb.bg_color = Color(0.16, 0.44, 0.30, 0.86)
 	cta_sb.border_width_left = 2
@@ -521,25 +469,25 @@ func _build_hud() -> void:
 	# --- RIGHT PANEL: 新竹龍族軍團 ---
 	var right_panel := PanelContainer.new()
 	right_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	right_panel.offset_left = -226.0
-	right_panel.offset_top = 66.0
-	right_panel.offset_right = -8.0
-	right_panel.offset_bottom = -12.0
+	right_panel.offset_left = -406.0
+	right_panel.offset_top = 110.0
+	right_panel.offset_right = -14.0
+	right_panel.offset_bottom = -20.0
 	ui_root.add_child(right_panel)
 
 	var right_vbox := VBoxContainer.new()
-	right_vbox.add_theme_constant_override("separation", 6)
+	right_vbox.add_theme_constant_override("separation", 10)
 	right_panel.add_child(right_vbox)
 
 	var dino_title := Label.new()
 	dino_title.text = "新竹龍族軍團"
-	dino_title.add_theme_font_size_override("font_size", 18)
+	dino_title.add_theme_font_size_override("font_size", 30)
 	dino_title.modulate = Color(0.55, 0.92, 0.72)
 	right_vbox.add_child(dino_title)
 
 	var dino_sub := Label.new()
-	dino_sub.text = "點擊夥伴卡片後於菱格佈陣"
-	dino_sub.add_theme_font_size_override("font_size", 12)
+	dino_sub.text = "點擊夥伴卡片後於戰場佈陣"
+	dino_sub.add_theme_font_size_override("font_size", 18)
 	dino_sub.modulate = Color(0.65, 0.78, 0.70)
 	right_vbox.add_child(dino_sub)
 
@@ -549,52 +497,52 @@ func _build_hud() -> void:
 
 	dino_list_vbox = VBoxContainer.new()
 	dino_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dino_list_vbox.add_theme_constant_override("separation", 7)
+	dino_list_vbox.add_theme_constant_override("separation", 10)
 	scroll.add_child(dino_list_vbox)
 
 	# --- BOTTOM HINT PILL ---
 	var hint_panel := PanelContainer.new()
 	hint_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	hint_panel.offset_left = 236.0
-	hint_panel.offset_top = -42.0
-	hint_panel.offset_right = -236.0
-	hint_panel.offset_bottom = -6.0
+	hint_panel.offset_left = 430.0
+	hint_panel.offset_top = -70.0
+	hint_panel.offset_right = -430.0
+	hint_panel.offset_bottom = -12.0
 	ui_root.add_child(hint_panel)
 
 	lbl_hint = Label.new()
 	lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl_hint.add_theme_font_size_override("font_size", 14)
+	lbl_hint.add_theme_font_size_override("font_size", 22)
 	lbl_hint.modulate = Color(0.92, 0.90, 0.80)
 	hint_panel.add_child(lbl_hint)
 
 	# --- MODAL POPUP (Boss Recruited / Victory / Defeat) ---
 	modal_panel = PanelContainer.new()
 	modal_panel.set_anchors_preset(Control.PRESET_CENTER)
-	modal_panel.offset_left = -310.0
-	modal_panel.offset_top = -160.0
-	modal_panel.offset_right = 310.0
-	modal_panel.offset_bottom = 160.0
+	modal_panel.offset_left = -520.0
+	modal_panel.offset_top = -270.0
+	modal_panel.offset_right = 520.0
+	modal_panel.offset_bottom = 270.0
 	modal_panel.visible = false
 	ui_root.add_child(modal_panel)
 
 	var m_vbox := VBoxContainer.new()
-	m_vbox.add_theme_constant_override("separation", 14)
+	m_vbox.add_theme_constant_override("separation", 22)
 	modal_panel.add_child(m_vbox)
 
 	modal_title = Label.new()
 	modal_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	modal_title.add_theme_font_size_override("font_size", 22)
+	modal_title.add_theme_font_size_override("font_size", 36)
 	modal_title.modulate = Color(0.98, 0.84, 0.45)
 	m_vbox.add_child(modal_title)
 
 	var m_hbox := HBoxContainer.new()
 	m_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	m_hbox.add_theme_constant_override("separation", 16)
+	m_hbox.add_theme_constant_override("separation", 28)
 	m_vbox.add_child(m_hbox)
 
 	modal_portrait = TextureRect.new()
-	modal_portrait.custom_minimum_size = Vector2(110, 110)
+	modal_portrait.custom_minimum_size = Vector2(190, 190)
 	modal_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	modal_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	m_hbox.add_child(modal_portrait)
@@ -603,22 +551,22 @@ func _build_hud() -> void:
 	modal_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	modal_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	modal_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	modal_body.add_theme_font_size_override("font_size", 15)
+	modal_body.add_theme_font_size_override("font_size", 24)
 	m_hbox.add_child(modal_body)
 
 	modal_btn = Button.new()
-	modal_btn.custom_minimum_size = Vector2(0, 46)
-	modal_btn.add_theme_font_size_override("font_size", 18)
+	modal_btn.custom_minimum_size = Vector2(0, 76)
+	modal_btn.add_theme_font_size_override("font_size", 28)
 	modal_btn.pressed.connect(_on_modal_btn_pressed)
 	m_vbox.add_child(modal_btn)
 
 	# --- MOBILE / TABLET VIRTUAL D-PAD (visible during COMBAT) ---
 	dpad_panel = Control.new()
 	dpad_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	dpad_panel.offset_left = 238.0
-	dpad_panel.offset_top = -196.0
-	dpad_panel.offset_right = 388.0
-	dpad_panel.offset_bottom = -46.0
+	dpad_panel.offset_left = 430.0
+	dpad_panel.offset_top = -340.0
+	dpad_panel.offset_right = 700.0
+	dpad_panel.offset_bottom = -80.0
 	dpad_panel.visible = false
 	ui_root.add_child(dpad_panel)
 
@@ -640,15 +588,15 @@ func _build_hud() -> void:
 
 func _make_dpad_spacer() -> Control:
 	var c := Control.new()
-	c.custom_minimum_size = Vector2(46, 46)
+	c.custom_minimum_size = Vector2(82, 82)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return c
 
 func _make_dpad_btn(label_txt: String, dir_key: String) -> Button:
 	var b := Button.new()
 	b.text = label_txt
-	b.custom_minimum_size = Vector2(46, 46)
-	b.add_theme_font_size_override("font_size", 18)
+	b.custom_minimum_size = Vector2(82, 82)
+	b.add_theme_font_size_override("font_size", 28)
 	b.modulate = Color(1, 1, 1, 0.85)
 	b.button_down.connect(func(): _set_dpad_dir(dir_key, true))
 	b.button_up.connect(func(): _set_dpad_dir(dir_key, false))
@@ -701,7 +649,7 @@ func _enter_prep_phase() -> void:
 	if core_sprite and ResourceLoader.exists(theme["core"]):
 		core_sprite.texture = load(theme["core"])
 		var tex_w: float = float(core_sprite.texture.get_width())
-		var s: float = 114.0 / maxf(1.0, tex_w)
+		var s: float = 210.0 / maxf(1.0, tex_w)
 		core_sprite.scale = Vector2(s, s)
 	starter_dino.reset_for_prep(GameData.cell_to_world(GameData.CORE_CELL))
 	for t in placed_towers.values():
@@ -749,7 +697,7 @@ func _rebuild_build_buttons() -> void:
 		var td: Dictionary = GameData.TOWERS[tid]
 		var can_afford: bool = (wood >= td["wood"] and ore >= td["ore"])
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 82)
+		btn.custom_minimum_size = Vector2(0, 146)
 		btn.disabled = (current_phase != GameData.Phase.PREP)
 		if selected_tool == "tower:" + tid:
 			btn.modulate = Color(0.82, 1.0, 0.82) if can_afford else Color(1.0, 0.55, 0.55)
@@ -766,7 +714,7 @@ func _rebuild_build_buttons() -> void:
 		if ResourceLoader.exists(td["sprite_path"]):
 			var icon := TextureRect.new()
 			icon.texture = load(td["sprite_path"])
-			icon.custom_minimum_size = Vector2(44, 44)
+			icon.custom_minimum_size = Vector2(76, 76)
 			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -781,14 +729,14 @@ func _rebuild_build_buttons() -> void:
 		var status_tag := "可建造" if can_afford else "素材不足"
 		var lbl_name := Label.new()
 		lbl_name.text = "%s [%s]" % [td["name_zh"], status_tag]
-		lbl_name.add_theme_font_size_override("font_size", 13)
+		lbl_name.add_theme_font_size_override("font_size", 22)
 		lbl_name.modulate = Color(0.55, 1.0, 0.65) if can_afford else Color(1.0, 0.42, 0.42)
 		lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt_vbox.add_child(lbl_name)
 
 		var lbl_cost := Label.new()
 		lbl_cost.text = "木:%d  礦:%d" % [td["wood"], td["ore"]]
-		lbl_cost.add_theme_font_size_override("font_size", 12)
+		lbl_cost.add_theme_font_size_override("font_size", 20)
 		lbl_cost.modulate = Color(0.98, 0.84, 0.45) if can_afford else Color(1.0, 0.65, 0.65)
 		lbl_cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt_vbox.add_child(lbl_cost)
@@ -796,7 +744,7 @@ func _rebuild_build_buttons() -> void:
 		var lbl_desc := Label.new()
 		lbl_desc.text = td["desc_zh"]
 		lbl_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl_desc.add_theme_font_size_override("font_size", 11)
+		lbl_desc.add_theme_font_size_override("font_size", 18)
 		lbl_desc.modulate = Color(0.84, 0.88, 0.82)
 		lbl_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt_vbox.add_child(lbl_desc)
@@ -817,7 +765,7 @@ func _rebuild_dino_buttons() -> void:
 	if ResourceLoader.exists(st["sprite_path"]):
 		var st_icon := TextureRect.new()
 		st_icon.texture = load(st["sprite_path"])
-		st_icon.custom_minimum_size = Vector2(42, 42)
+		st_icon.custom_minimum_size = Vector2(72, 72)
 		st_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		st_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		st_hbox.add_child(st_icon)
@@ -825,7 +773,7 @@ func _rebuild_dino_buttons() -> void:
 	st_lbl.text = "[最初夥伴] %s\n上下左右移動採集" % st["name_zh"]
 	st_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	st_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	st_lbl.add_theme_font_size_override("font_size", 12)
+	st_lbl.add_theme_font_size_override("font_size", 20)
 	st_lbl.modulate = Color(0.68, 0.96, 0.82)
 	st_hbox.add_child(st_lbl)
 
@@ -833,7 +781,7 @@ func _rebuild_dino_buttons() -> void:
 		var dd: Dictionary = GameData.DINOS[did]
 		var is_placed := _is_dino_placed(did)
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 74)
+		btn.custom_minimum_size = Vector2(0, 132)
 		btn.disabled = (current_phase != GameData.Phase.PREP)
 		if selected_tool == "dino:" + did:
 			btn.modulate = Color(0.82, 0.95, 1.0)
@@ -848,7 +796,7 @@ func _rebuild_dino_buttons() -> void:
 		if ResourceLoader.exists(dd["sprite_path"]):
 			var icon := TextureRect.new()
 			icon.texture = load(dd["sprite_path"])
-			icon.custom_minimum_size = Vector2(44, 44)
+			icon.custom_minimum_size = Vector2(76, 76)
 			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -863,7 +811,7 @@ func _rebuild_dino_buttons() -> void:
 		var status_str := "[已駐守]" if is_placed else "[待命]"
 		var lbl_name := Label.new()
 		lbl_name.text = "%s %s" % [dd["name_zh"], status_str]
-		lbl_name.add_theme_font_size_override("font_size", 13)
+		lbl_name.add_theme_font_size_override("font_size", 22)
 		lbl_name.modulate = Color(0.55, 0.95, 0.72) if is_placed else Color(0.98, 0.85, 0.5)
 		lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt_vbox.add_child(lbl_name)
@@ -871,7 +819,7 @@ func _rebuild_dino_buttons() -> void:
 		var lbl_skill := Label.new()
 		lbl_skill.text = "%s\n技:%s" % [dd["trait_zh"].split("：")[0], dd["skill_zh"].split("：")[0]]
 		lbl_skill.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl_skill.add_theme_font_size_override("font_size", 11)
+		lbl_skill.add_theme_font_size_override("font_size", 18)
 		lbl_skill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt_vbox.add_child(lbl_skill)
 
@@ -905,8 +853,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			cam_dragging = event.pressed
 	elif event is InputEventMouseMotion and cam_dragging and cam:
 		cam.position -= event.relative / cam.zoom.x
-		cam.position.x = clampf(cam.position.x, 340.0, 940.0)
-		cam.position.y = clampf(cam.position.y, 180.0, 560.0)
+		cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
+		cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
 
 	if current_phase != GameData.Phase.PREP or modal_panel.visible:
 		return
@@ -1031,9 +979,9 @@ func _process(delta: float) -> void:
 		if Input.is_action_pressed("move_left"): pan.x -= 1.0
 		if Input.is_action_pressed("move_right"): pan.x += 1.0
 		if pan.length_squared() > 0.0:
-			cam.position += pan.normalized() * 320.0 * delta
-			cam.position.x = clampf(cam.position.x, 340.0, 940.0)
-			cam.position.y = clampf(cam.position.y, 180.0, 560.0)
+			cam.position += pan.normalized() * 600.0 * delta
+			cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
+			cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
 	if current_phase != GameData.Phase.COMBAT:
 		return
 
@@ -1375,5 +1323,5 @@ func _draw() -> void:
 
 	var core_pos := GameData.cell_to_world(GameData.CORE_CELL)
 	var ratio: float = clampf(core_hp / GameData.CORE_MAX_HP, 0.0, 1.0)
-	draw_rect(Rect2(core_pos.x - 36.0, core_pos.y - 92.0, 72.0, 6.0), Color(0.08, 0.06, 0.05, 0.9))
-	draw_rect(Rect2(core_pos.x - 36.0, core_pos.y - 92.0, 72.0 * ratio, 6.0), Color(0.32, 0.95, 0.48))
+	draw_rect(Rect2(core_pos.x - 68.0, core_pos.y - 175.0, 136.0, 12.0), Color(0.08, 0.06, 0.05, 0.9))
+	draw_rect(Rect2(core_pos.x - 68.0, core_pos.y - 175.0, 136.0 * ratio, 12.0), Color(0.32, 0.95, 0.48))

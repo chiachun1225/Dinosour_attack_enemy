@@ -51,9 +51,9 @@ func _ready() -> void:
 		sprite.hframes = 6
 		sprite.vframes = 2
 		sprite.frame = 0
-	var s: float = 0.54 if is_boss else 0.36
+	var s: float = 0.96 if is_boss else 0.64
 	sprite.scale = Vector2(s, s)
-	sprite.position = Vector2(0, -18 if is_boss else -13)
+	sprite.position = Vector2(0, -32 if is_boss else -22)
 	sprite.modulate = Color(1.0, 0.75, 0.75) if not is_boss else Color(1.0, 0.88, 0.52)
 	add_child(sprite)
 
@@ -145,17 +145,17 @@ func take_damage(amount: float, silent: bool = false) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 26.0 if is_boss else 16.0, Color(0.05, 0.04, 0.03, 0.35))
+	draw_circle(Vector2.ZERO, 44.0 if is_boss else 28.0, Color(0.05, 0.04, 0.03, 0.35))
 	if is_boss:
-		draw_arc(Vector2.ZERO, 32.0, 0.0, TAU, 28, Color(1.0, 0.8, 0.15, 0.95), 3.5)
+		draw_arc(Vector2.ZERO, 52.0, 0.0, TAU, 28, Color(1.0, 0.8, 0.15, 0.95), 4.5)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	if stun_timer > 0.0:
-		draw_arc(Vector2(0, -48), 10.0, 0.0, TAU, 12, Color(1.0, 0.95, 0.3), 2.5)
+		draw_arc(Vector2(0, -82), 16.0, 0.0, TAU, 12, Color(1.0, 0.95, 0.3), 3.5)
 
-	var bar_w: float = 54.0 if is_boss else 34.0
-	var bar_y: float = -54.0 if is_boss else -38.0
+	var bar_w: float = 88.0 if is_boss else 56.0
+	var bar_y: float = -90.0 if is_boss else -64.0
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
-	draw_rect(Rect2(-bar_w * 0.5, bar_y, bar_w, 5.0), Color(0.08, 0.08, 0.08, 0.85))
+	draw_rect(Rect2(-bar_w * 0.5, bar_y, bar_w, 8.0), Color(0.08, 0.08, 0.08, 0.85))
 	var fill_col := Color(1.0, 0.65, 0.1) if is_boss else Color(0.95, 0.25, 0.25)
-	draw_rect(Rect2(-bar_w * 0.5, bar_y, bar_w * ratio, 5.0), fill_col)
+	draw_rect(Rect2(-bar_w * 0.5, bar_y, bar_w * ratio, 8.0), fill_col)
