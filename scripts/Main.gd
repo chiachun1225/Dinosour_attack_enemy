@@ -33,6 +33,7 @@ var active_enemies: Array[Node2D] = []
 var active_resources: Array[Node2D] = []
 
 var ground_layer: Node2D
+var prep_overlay: Node2D
 var entities_layer: Node2D
 var fx_layer: Node2D
 var starter_dino: Node2D
@@ -73,6 +74,10 @@ func _build_scene_layers() -> void:
 	ground_layer = Node2D.new()
 	add_child(ground_layer)
 	_populate_iso_ground()
+
+	prep_overlay = Node2D.new()
+	prep_overlay.draw.connect(_draw_prep_overlay)
+	add_child(prep_overlay)
 
 	entities_layer = Node2D.new()
 	entities_layer.y_sort_enabled = true
@@ -532,13 +537,13 @@ func _build_hud() -> void:
 	dpad_panel.add_child(dpad_grid)
 
 	dpad_grid.add_child(_make_dpad_spacer())
-	dpad_grid.add_child(_make_dpad_btn("▲", "up"))
+	dpad_grid.add_child(_make_dpad_btn("上", "up"))
 	dpad_grid.add_child(_make_dpad_spacer())
-	dpad_grid.add_child(_make_dpad_btn("◀", "left"))
+	dpad_grid.add_child(_make_dpad_btn("左", "left"))
 	dpad_grid.add_child(_make_dpad_spacer())
-	dpad_grid.add_child(_make_dpad_btn("▶", "right"))
+	dpad_grid.add_child(_make_dpad_btn("右", "right"))
 	dpad_grid.add_child(_make_dpad_spacer())
-	dpad_grid.add_child(_make_dpad_btn("▼", "down"))
+	dpad_grid.add_child(_make_dpad_btn("下", "down"))
 	dpad_grid.add_child(_make_dpad_spacer())
 
 func _make_dpad_spacer() -> Control:
@@ -615,6 +620,8 @@ func _enter_prep_phase() -> void:
 			d.revive_for_prep()
 	_refresh_ui()
 	queue_redraw()
+	if prep_overlay:
+		prep_overlay.queue_redraw()
 
 func _refresh_ui() -> void:
 	lbl_round.text = "第 %d / 10 波" % current_round
@@ -679,7 +686,7 @@ func _rebuild_build_buttons() -> void:
 		txt_vbox.add_theme_constant_override("separation", 1)
 		hbox.add_child(txt_vbox)
 
-		var status_tag := "✓可建" if can_afford else "✗不足"
+		var status_tag := "可建造" if can_afford else "素材不足"
 		var lbl_name := Label.new()
 		lbl_name.text = "%s [%s]" % [td["name_zh"], status_tag]
 		lbl_name.add_theme_font_size_override("font_size", 13)
@@ -723,7 +730,7 @@ func _rebuild_dino_buttons() -> void:
 		st_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		st_hbox.add_child(st_icon)
 	var st_lbl := Label.new()
-	st_lbl.text = "★ %s [最初夥伴]\n上下左右移動採集" % st["name_zh"]
+	st_lbl.text = "[最初夥伴] %s\n上下左右移動採集" % st["name_zh"]
 	st_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	st_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	st_lbl.add_theme_font_size_override("font_size", 12)
@@ -791,6 +798,8 @@ func _select_tool(tool_id: String) -> void:
 	_rebuild_build_buttons()
 	_rebuild_dino_buttons()
 	queue_redraw()
+	if prep_overlay:
+		prep_overlay.queue_redraw()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if current_phase != GameData.Phase.PREP or modal_panel.visible:
@@ -801,6 +810,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if cell != hover_cell:
 			hover_cell = cell
 			queue_redraw()
+			if prep_overlay:
+				prep_overlay.queue_redraw()
 	elif event is InputEventMouseButton and event.pressed:
 		var cell := GameData.world_to_cell(get_global_mouse_position())
 		if not GameData.is_buildable_cell(cell):
@@ -903,6 +914,8 @@ func _start_combat_wave() -> void:
 
 	_refresh_ui()
 	queue_redraw()
+	if prep_overlay:
+		prep_overlay.queue_redraw()
 
 func _process(delta: float) -> void:
 	if current_phase != GameData.Phase.COMBAT:
@@ -1176,45 +1189,75 @@ func _iso_diamond_points(center: Vector2) -> PackedVector2Array:
 		center + Vector2(-hw, 0),
 	])
 
-func _draw() -> void:
-	# Overgrown post-human Hsinchu urban slate backdrop (covers any aspect ratio)
-	draw_rect(Rect2(-2000, -2000, 6000, 6000), Color(0.14, 0.15, 0.17))
-
-	# Draw playable 13x13 arena boundary diamond so controllable area is always clear
+func _draw_prep_overlay() -> void:
+	# Playable 13x13 arena subtle perimeter (always visible)
 	var p_top := GameData.iso_to_screen(Vector2(-0.5, -0.5))
 	var p_right := GameData.iso_to_screen(Vector2(GameData.GRID_SIZE - 0.5, -0.5))
 	var p_bot := GameData.iso_to_screen(Vector2(GameData.GRID_SIZE - 0.5, GameData.GRID_SIZE - 0.5))
 	var p_left := GameData.iso_to_screen(Vector2(-0.5, GameData.GRID_SIZE - 0.5))
-	draw_polyline(PackedVector2Array([p_top, p_right, p_bot, p_left, p_top]), Color(0.95, 0.85, 0.45, 0.55), 2.5)
+	prep_overlay.draw_polyline(PackedVector2Array([p_top, p_right, p_bot, p_left, p_top]), Color(0.95, 0.85, 0.45, 0.45), 2.0)
 
-	if current_phase == GameData.Phase.PREP:
-		for x in range(GameData.GRID_SIZE):
-			for y in range(GameData.GRID_SIZE):
-				var c := Vector2i(x, y)
-				if GameData.is_buildable_cell(c):
-					var pts := _iso_diamond_points(GameData.cell_to_world(c))
-					draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.95, 0.90, 0.65, 0.35), 1.5)
+	# During COMBAT, restore ruined city to 100% clean original look
+	if current_phase != GameData.Phase.PREP:
+		return
 
-		if GameData.is_buildable_cell(hover_cell) and selected_tool != "":
-			var h_center := GameData.cell_to_world(hover_cell)
-			var h_pts := _iso_diamond_points(h_center)
-			var hl_fill := Color(0.35, 0.95, 0.55, 0.35)
-			var hl_line := Color(0.45, 1.0, 0.65, 0.95)
-			if selected_tool.begins_with("tower:"):
-				var tid := selected_tool.substr(6)
-				var td: Dictionary = GameData.TOWERS[tid]
-				var occupied := placed_towers.has(hover_cell) or placed_dinos.has(hover_cell)
-				var affordable: bool = (wood >= td["wood"] and ore >= td["ore"])
-				if occupied or not affordable:
-					hl_fill = Color(1.0, 0.25, 0.25, 0.38)
-					hl_line = Color(1.0, 0.35, 0.35, 0.95)
-				else:
-					draw_arc(h_center, td["range"], 0.0, TAU, 36, Color(0.45, 1.0, 0.65, 0.4), 1.5)
-			elif selected_tool == "sell":
-				hl_fill = Color(1.0, 0.65, 0.25, 0.35)
-				hl_line = Color(1.0, 0.75, 0.3, 0.95)
-			draw_colored_polygon(h_pts, hl_fill)
-			draw_polyline(PackedVector2Array([h_pts[0], h_pts[1], h_pts[2], h_pts[3], h_pts[0]]), hl_line, 2.5)
+	# Darken non-buildable tiles around the build zone so placeable area stands out clearly
+	var outer_min: int = -10
+	var outer_max: int = GameData.GRID_SIZE + 10
+	for x in range(outer_min, outer_max + 1):
+		for y in range(outer_min, outer_max + 1):
+			var c := Vector2i(x, y)
+			if GameData.is_buildable_cell(c) or c == GameData.CORE_CELL:
+				continue
+			var pos: Vector2 = GameData.iso_to_screen(Vector2(x, y))
+			if pos.x < -120.0 or pos.x > 1400.0 or pos.y < -100.0 or pos.y > 820.0:
+				continue
+			var d_pts := _iso_diamond_points(pos)
+			prep_overlay.draw_colored_polygon(d_pts, Color(0.02, 0.03, 0.04, 0.46))
+
+	# Draw crisp buildable grid cells
+	for x in range(GameData.GRID_SIZE):
+		for y in range(GameData.GRID_SIZE):
+			var c := Vector2i(x, y)
+			if GameData.is_buildable_cell(c):
+				var pts := _iso_diamond_points(GameData.cell_to_world(c))
+				prep_overlay.draw_colored_polygon(pts, Color(0.25, 0.85, 0.50, 0.10))
+				prep_overlay.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.45, 0.98, 0.65, 0.65), 1.8)
+
+	# Draw thick glowing outer frame around the entire buildable zone
+	var b_min: float = float(GameData.CORE_CELL.x - GameData.BUILD_RADIUS) - 0.5
+	var b_max: float = float(GameData.CORE_CELL.x + GameData.BUILD_RADIUS) + 0.5
+	var bz_top := GameData.iso_to_screen(Vector2(b_min, b_min))
+	var bz_right := GameData.iso_to_screen(Vector2(b_max, b_min))
+	var bz_bot := GameData.iso_to_screen(Vector2(b_max, b_max))
+	var bz_left := GameData.iso_to_screen(Vector2(b_min, b_max))
+	prep_overlay.draw_polyline(PackedVector2Array([bz_top, bz_right, bz_bot, bz_left, bz_top]), Color(0.38, 1.0, 0.68, 0.95), 4.0)
+
+	# Hover highlight
+	if GameData.is_buildable_cell(hover_cell) and selected_tool != "":
+		var h_center := GameData.cell_to_world(hover_cell)
+		var h_pts := _iso_diamond_points(h_center)
+		var hl_fill := Color(0.35, 0.95, 0.55, 0.40)
+		var hl_line := Color(0.45, 1.0, 0.65, 1.0)
+		if selected_tool.begins_with("tower:"):
+			var tid := selected_tool.substr(6)
+			var td: Dictionary = GameData.TOWERS[tid]
+			var occupied := placed_towers.has(hover_cell) or placed_dinos.has(hover_cell)
+			var affordable: bool = (wood >= td["wood"] and ore >= td["ore"])
+			if occupied or not affordable:
+				hl_fill = Color(1.0, 0.25, 0.25, 0.42)
+				hl_line = Color(1.0, 0.35, 0.35, 1.0)
+			else:
+				prep_overlay.draw_arc(h_center, td["range"], 0.0, TAU, 36, Color(0.45, 1.0, 0.65, 0.5), 2.0)
+		elif selected_tool == "sell":
+			hl_fill = Color(1.0, 0.65, 0.25, 0.40)
+			hl_line = Color(1.0, 0.75, 0.3, 1.0)
+		prep_overlay.draw_colored_polygon(h_pts, hl_fill)
+		prep_overlay.draw_polyline(PackedVector2Array([h_pts[0], h_pts[1], h_pts[2], h_pts[3], h_pts[0]]), hl_line, 3.0)
+
+func _draw() -> void:
+	# Overgrown post-human Hsinchu urban slate backdrop (covers any aspect ratio)
+	draw_rect(Rect2(-2000, -2000, 6000, 6000), Color(0.14, 0.15, 0.17))
 
 	var core_pos := GameData.cell_to_world(GameData.CORE_CELL)
 	var ratio: float = clampf(core_hp / GameData.CORE_MAX_HP, 0.0, 1.0)
