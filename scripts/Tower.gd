@@ -15,6 +15,8 @@ var aoe_radius: float = 0.0
 var cd_timer: float = 0.0
 
 var shield_timer: float = 0.0
+var fire_anim_timer: float = 0.0
+var idle_anim_timer: float = 0.0
 var sprite: Sprite2D
 var main_ref: Node = null
 
@@ -33,15 +35,29 @@ func setup(p_tower_id: String, p_cell: Vector2i, p_main: Node) -> void:
 func _ready() -> void:
 	var data: Dictionary = GameData.TOWERS[tower_id]
 	sprite = Sprite2D.new()
-	if ResourceLoader.exists(data["sprite_path"]):
-		sprite.texture = load(data["sprite_path"])
-	sprite.scale = Vector2(0.70, 0.70)
+	if ResourceLoader.exists(data["sheet_path"]):
+		sprite.texture = load(data["sheet_path"])
+		sprite.hframes = 6
+		sprite.vframes = 1
+		sprite.frame = 0
+	sprite.scale = Vector2(0.76, 0.76)
 	sprite.position = Vector2(0, -24)
 	add_child(sprite)
 
 func _process(delta: float) -> void:
 	if shield_timer > 0.0:
 		shield_timer -= delta
+	if sprite and sprite.hframes == 6:
+		if fire_anim_timer > 0.0:
+			fire_anim_timer = maxf(0.0, fire_anim_timer - delta)
+			var p: float = 1.0 - (fire_anim_timer / 0.48)
+			sprite.frame = clampi(int(p * 6.0), 0, 5)
+		elif tower_id == "totem":
+			idle_anim_timer += delta * 4.0
+			sprite.frame = int(idle_anim_timer) % 3
+		else:
+			sprite.frame = 0
+
 	if main_ref == null or main_ref.current_phase != GameData.Phase.COMBAT:
 		return
 
@@ -54,6 +70,7 @@ func _process(delta: float) -> void:
 		var target = main_ref.find_nearest_enemy(position, attack_range)
 		if target != null:
 			cd_timer = cooldown
+			fire_anim_timer = 0.42
 			if sprite:
 				sprite.flip_h = target.position.x < position.x
 			var dmg_val: float = damage
@@ -66,9 +83,12 @@ func _process(delta: float) -> void:
 		var target = main_ref.find_nearest_enemy(position, attack_range)
 		if target != null:
 			cd_timer = cooldown
+			fire_anim_timer = 0.55
+			if sprite:
+				sprite.flip_h = target.position.x < position.x
 			var dmg_val: float = damage
 			var aoe_val: float = aoe_radius
-			main_ref.spawn_projectile(position + Vector2(0, -34), target, target.position, 640.0, 140.0, Color(0.95, 0.58, 0.22), 18.0, false, func(hit_pos: Vector2, _hit_node: Node2D):
+			main_ref.spawn_projectile(position + Vector2(0, -34), target, target.position, 680.0, 130.0, Color(0.95, 0.58, 0.22), 18.0, true, func(hit_pos: Vector2, _hit_node: Node2D):
 				for enemy in main_ref.get_enemies_in_radius(hit_pos, aoe_val):
 					enemy.take_damage(dmg_val)
 				main_ref.spawn_fx(hit_pos, Color(1.0, 0.52, 0.18), aoe_val, true)
@@ -78,12 +98,14 @@ func _process(delta: float) -> void:
 		var nearby: Array = main_ref.get_enemies_in_radius(position, attack_range)
 		if nearby.size() > 0:
 			cd_timer = cooldown
+			fire_anim_timer = 0.48
 			for enemy in nearby:
 				enemy.take_damage(damage)
 				enemy.apply_slow(1.2)
 			main_ref.spawn_fx(position, Color(0.92, 0.68, 0.32), attack_range * 0.9)
 	elif tower_id == "totem":
 		cd_timer = cooldown
+		fire_anim_timer = 0.52
 		main_ref.heal_allies_in_radius(position, attack_range, damage)
 		main_ref.spawn_fx(position, Color(0.3, 1.0, 0.75), attack_range * 0.5, true)
 		main_ref.spawn_floating_text(position, "+%d 治療" % int(damage), Color(0.35, 1.0, 0.65), 24)
