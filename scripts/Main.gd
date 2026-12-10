@@ -297,8 +297,9 @@ func _build_hud() -> void:
 	top_bar.add_theme_stylebox_override("panel", top_sb)
 	ui_root.add_child(top_bar)
 
-	var top_hbox := HBoxContainer.new()
-	top_hbox.add_theme_constant_override("separation", 34)
+	var top_hbox := HFlowContainer.new()
+	top_hbox.add_theme_constant_override("h_separation", 24)
+	top_hbox.add_theme_constant_override("v_separation", 6)
 	top_bar.add_child(top_hbox)
 
 	var title_box := VBoxContainer.new()
@@ -595,15 +596,20 @@ func _apply_responsive_layout() -> void:
 	var win_sz: Vector2 = Vector2(DisplayServer.window_get_size())
 	var is_touch: bool = DisplayServer.is_touchscreen_available() or OS.has_feature("web_android") or OS.has_feature("web_ios")
 	var min_dim: float = minf(win_sz.x, win_sz.y)
+	var is_portrait_win: bool = win_sz.y > win_sz.x
 
-	# Scale UI & Camera cleanly for PC (2K/1080p), Tablet, and Mobile
+	# Scale UI & Camera cleanly for PC (2K/1080p), Tablet, Landscape Mobile, and Portrait Mobile
 	var scale_factor: float = 1.0
-	if is_touch or min_dim < 700.0:
-		scale_factor = 1.75 if min_dim < 550.0 else 1.40
+	if is_portrait_win:
+		scale_factor = 3.1
 		if cam:
-			cam.zoom = Vector2(1.30, 1.30)
+			cam.zoom = Vector2(1.85, 1.85)
+	elif is_touch or min_dim < 700.0:
+		scale_factor = 1.95 if min_dim < 550.0 else 1.50
+		if cam:
+			cam.zoom = Vector2(1.35, 1.35)
 	elif min_dim < 950.0:
-		scale_factor = 1.20
+		scale_factor = 1.25
 		if cam:
 			cam.zoom = Vector2(1.05, 1.05)
 	else:
@@ -615,7 +621,10 @@ func _apply_responsive_layout() -> void:
 
 	var vis: Vector2 = get_viewport().get_visible_rect().size
 	var is_portrait: bool = vis.y > vis.x
-	var side_w: float = clampf(vis.x * 0.21, 260.0, 396.0)
+	var side_w: float = clampf(vis.x * 0.22, 260.0, 396.0)
+
+	if top_bar:
+		top_bar.offset_bottom = 175.0 if is_portrait else 94.0
 
 	if is_portrait:
 		# Portrait phone/tablet: compact bottom-split panels so battlefield stays clear in upper-middle
@@ -624,22 +633,27 @@ func _apply_responsive_layout() -> void:
 			left_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 			left_panel.offset_left = 8.0
 			left_panel.offset_right = half_w
-			left_panel.offset_top = -460.0
-			left_panel.offset_bottom = -64.0
+			left_panel.offset_top = -470.0
+			left_panel.offset_bottom = -74.0
 		if right_panel:
 			right_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 			right_panel.offset_left = -half_w
 			right_panel.offset_right = -8.0
-			right_panel.offset_top = -460.0
-			right_panel.offset_bottom = -64.0
+			right_panel.offset_top = -470.0
+			right_panel.offset_bottom = -74.0
 		if hint_panel:
-			hint_panel.offset_left = 12.0
-			hint_panel.offset_right = -12.0
+			hint_panel.offset_left = 10.0
+			hint_panel.offset_right = -10.0
 		if dpad_panel:
-			dpad_panel.offset_left = 20.0
+			dpad_panel.offset_left = 18.0
 			dpad_panel.offset_top = -760.0
 			dpad_panel.offset_right = 310.0
 			dpad_panel.offset_bottom = -490.0
+		if modal_panel:
+			modal_panel.offset_left = -(vis.x * 0.46)
+			modal_panel.offset_right = (vis.x * 0.46)
+			modal_panel.offset_top = -260.0
+			modal_panel.offset_bottom = 260.0
 	else:
 		if left_panel:
 			left_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
@@ -661,6 +675,11 @@ func _apply_responsive_layout() -> void:
 			dpad_panel.offset_top = -340.0
 			dpad_panel.offset_right = side_w + 300.0
 			dpad_panel.offset_bottom = -80.0
+		if modal_panel:
+			modal_panel.offset_left = -520.0
+			modal_panel.offset_right = 520.0
+			modal_panel.offset_top = -270.0
+			modal_panel.offset_bottom = 270.0
 
 func _set_dpad_dir(dir_key: String, pressed: bool) -> void:
 	dpad_dir_state[dir_key] = pressed
