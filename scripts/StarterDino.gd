@@ -40,8 +40,8 @@ func _ready() -> void:
 		sprite.hframes = 6
 		sprite.vframes = 2
 		sprite.frame = 0
-	sprite.scale = Vector2(0.50, 0.50)
-	sprite.position = Vector2(0, -18)
+	sprite.scale = Vector2(0.42, 0.42)
+	sprite.position = Vector2(0, -15)
 	add_child(sprite)
 	emit_signal("hp_changed", hp, max_hp)
 
@@ -89,7 +89,16 @@ func _process(delta: float) -> void:
 		if absf(move_vec.x) > 0.05 and sprite:
 			sprite.flip_h = move_vec.x < 0.0
 
-	position += move_vec * base_speed * delta
+	var next_pos: Vector2 = position + move_vec * base_speed * delta
+	var iso_try_x: Vector2 = GameData.screen_to_iso(Vector2(next_pos.x, position.y))
+	var cell_x := Vector2i(roundi(iso_try_x.x), roundi(iso_try_x.y))
+	if GameData.is_valid_cell(cell_x) and not main_ref.is_cell_blocked(cell_x):
+		position.x = next_pos.x
+
+	var iso_try_y: Vector2 = GameData.screen_to_iso(Vector2(position.x, next_pos.y))
+	var cell_y := Vector2i(roundi(iso_try_y.x), roundi(iso_try_y.y))
+	if GameData.is_valid_cell(cell_y) and not main_ref.is_cell_blocked(cell_y):
+		position.y = next_pos.y
 
 	var iso_p: Vector2 = GameData.screen_to_iso(position)
 	iso_p.x = clampf(iso_p.x, 0.1, float(GameData.GRID_SIZE - 1) - 0.1)

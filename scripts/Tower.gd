@@ -35,8 +35,8 @@ func _ready() -> void:
 	sprite = Sprite2D.new()
 	if ResourceLoader.exists(data["sprite_path"]):
 		sprite.texture = load(data["sprite_path"])
-	sprite.scale = Vector2(0.46, 0.46)
-	sprite.position = Vector2(0, -16)
+	sprite.scale = Vector2(0.38, 0.38)
+	sprite.position = Vector2(0, -14)
 	add_child(sprite)
 
 func _process(delta: float) -> void:

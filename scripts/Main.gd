@@ -20,6 +20,11 @@ var core_hp: float = GameData.CORE_MAX_HP
 var placed_towers: Dictionary = {}
 var placed_dinos: Dictionary = {}
 var recruited_dinos: Array[String] = []
+var blocked_cells: Dictionary = {}
+var obstacle_nodes: Array[Node2D] = []
+var flow_dist: Dictionary = {}
+var cam: Camera2D
+var cam_dragging: bool = false
 
 var selected_tool: String = ""
 var hover_cell: Vector2i = Vector2i(-1, -1)
@@ -65,8 +70,9 @@ var dpad_dir_state: Dictionary = {"up": false, "down": false, "left": false, "ri
 
 func _ready() -> void:
 	randomize()
-	var cam := Camera2D.new()
-	cam.position = Vector2(640, 360)
+	cam = Camera2D.new()
+	cam.position = GameData.cell_to_world(GameData.CORE_CELL)
+	cam.zoom = Vector2(0.85, 0.85)
 	add_child(cam)
 	_build_hud()
 	_build_scene_layers()
@@ -74,21 +80,19 @@ func _ready() -> void:
 
 func _build_scene_layers() -> void:
 	ground_viewport = SubViewport.new()
-	ground_viewport.size = Vector2i(1600, 960)
+	ground_viewport.size = Vector2i(2200, 1300)
 	ground_viewport.transparent_bg = true
 	ground_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(ground_viewport)
 
 	ground_container = Node2D.new()
-	ground_container.position = Vector2(160, 120)
+	ground_container.position = Vector2(460, 290)
 	ground_viewport.add_child(ground_container)
 
 	ground_display = Sprite2D.new()
 	ground_display.texture = ground_viewport.get_texture()
 	ground_display.position = Vector2(640, 360)
 	add_child(ground_display)
-
-	_populate_iso_ground()
 
 	prep_overlay = Node2D.new()
 	prep_overlay.draw.connect(_draw_prep_overlay)
@@ -97,6 +101,8 @@ func _build_scene_layers() -> void:
 	entities_layer = Node2D.new()
 	entities_layer.y_sort_enabled = true
 	add_child(entities_layer)
+
+	_populate_iso_ground()
 
 	core_node = Node2D.new()
 	core_node.position = GameData.cell_to_world(GameData.CORE_CELL)
@@ -153,7 +159,7 @@ func _populate_iso_ground() -> void:
 	var tex_sand: Texture2D = load("res://assets/sprites_25d/tile_sand.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_sand.png") else null
 	var tex_rubble: Texture2D = load("res://assets/sprites_25d/tile_rubble.png") if ResourceLoader.exists("res://assets/sprites_25d/tile_rubble.png") else null
 
-	# Extended boundless isometric world (-12..24) filling the entire viewport edge-to-edge
+	# Extended boundless isometric world (-12..32) filling the entire viewport even when zoomed out
 	var outer_min: int = -12
 	var outer_max: int = GameData.GRID_SIZE + 12
 	for sum_xy in range(outer_min * 2, outer_max * 2 + 1):
@@ -162,7 +168,7 @@ func _populate_iso_ground() -> void:
 			if y < outer_min or y > outer_max:
 				continue
 			var pos: Vector2 = GameData.iso_to_screen(Vector2(x, y))
-			if pos.x < -180.0 or pos.x > 1460.0 or pos.y < -140.0 or pos.y > 860.0:
+			if pos.x < -420.0 or pos.x > 1700.0 or pos.y < -260.0 or pos.y > 1000.0:
 				continue
 
 			var c := Vector2i(x, y)
@@ -188,6 +194,81 @@ func _populate_iso_ground() -> void:
 						ground_container.add_child(ps)
 
 	ground_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_generate_chokepoints_and_flow(biome)
+
+func _generate_chokepoints_and_flow(biome: String) -> void:
+	for ob in obstacle_nodes:
+		if is_instance_valid(ob):
+			ob.queue_free()
+	obstacle_nodes.clear()
+	blocked_cells.clear()
+
+	# Place 4 diagonal obstacle clusters to create 4 strategic chokepoint lanes
+	var clusters: Array = [
+		[Vector2i(6, 6), Vector2i(7, 6), Vector2i(6, 7), Vector2i(5, 6)],
+		[Vector2i(14, 6), Vector2i(13, 6), Vector2i(14, 7), Vector2i(15, 6)],
+		[Vector2i(6, 14), Vector2i(7, 14), Vector2i(6, 13), Vector2i(5, 14)],
+		[Vector2i(14, 14), Vector2i(13, 14), Vector2i(14, 13), Vector2i(15, 14)],
+		[Vector2i(3, 9), Vector2i(3, 11)],
+		[Vector2i(17, 9), Vector2i(17, 11)],
+		[Vector2i(9, 3), Vector2i(11, 3)],
+		[Vector2i(9, 17), Vector2i(11, 17)],
+	]
+	var ob_tex_path := "res://assets/sprites_25d/prop_rock.png"
+	if biome == "sciencepark":
+		ob_tex_path = "res://assets/sprites_25d/prop_tarpit.png"
+	elif biome == "mountain" or biome == "zoo":
+		ob_tex_path = "res://assets/sprites_25d/prop_pine.png"
+	elif biome == "lake" or biome == "harbor":
+		ob_tex_path = "res://assets/sprites_25d/prop_log.png"
+	var ob_tex: Texture2D = load(ob_tex_path) if ResourceLoader.exists(ob_tex_path) else null
+
+	for grp in clusters:
+		for c in grp:
+			if placed_towers.has(c) or placed_dinos.has(c) or c == GameData.CORE_CELL:
+				continue
+			blocked_cells[c] = true
+			if ob_tex:
+				var ob := Sprite2D.new()
+				ob.texture = ob_tex
+				ob.position = GameData.cell_to_world(c) + Vector2(0, -12)
+				ob.scale = Vector2(0.52, 0.52)
+				entities_layer.add_child(ob)
+				obstacle_nodes.append(ob)
+
+	# Compute BFS distance field from CORE_CELL
+	flow_dist.clear()
+	var queue: Array[Vector2i] = [GameData.CORE_CELL]
+	flow_dist[GameData.CORE_CELL] = 0
+	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	var head: int = 0
+	while head < queue.size():
+		var cur: Vector2i = queue[head]
+		head += 1
+		var d: int = flow_dist[cur]
+		for dir in dirs:
+			var nxt: Vector2i = cur + dir
+			if GameData.is_valid_cell(nxt) and not blocked_cells.has(nxt) and not flow_dist.has(nxt):
+				flow_dist[nxt] = d + 1
+				queue.append(nxt)
+
+func is_cell_blocked(cell: Vector2i) -> bool:
+	return blocked_cells.has(cell)
+
+func get_flow_next_pos(world_pos: Vector2) -> Vector2:
+	var cell: Vector2i = GameData.world_to_cell(world_pos)
+	if not GameData.is_valid_cell(cell):
+		return GameData.cell_to_world(GameData.CORE_CELL)
+	var best_cell: Vector2i = cell
+	var best_d: int = flow_dist.get(cell, 9999)
+	for dir in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
+		var nxt: Vector2i = cell + dir
+		if flow_dist.has(nxt):
+			var nd: int = flow_dist[nxt]
+			if nd < best_d:
+				best_d = nd
+				best_cell = nxt
+	return GameData.cell_to_world(best_cell)
 
 func _pick_biome_tile(c: Vector2i, biome: String, grass: Texture2D, dirt: Texture2D, stone: Texture2D, asphalt: Texture2D, asphalt_moss: Texture2D, railway: Texture2D, sidewalk: Texture2D, water: Texture2D, sand: Texture2D, rubble: Texture2D) -> Texture2D:
 	var h: int = absi(c.x * 31 + c.y * 17) % 10
@@ -813,6 +894,20 @@ func _select_tool(tool_id: String) -> void:
 		prep_overlay.queue_redraw()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and cam:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+			var z: float = clampf(cam.zoom.x + 0.08, 0.62, 1.45)
+			cam.zoom = Vector2(z, z)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+			var z: float = clampf(cam.zoom.x - 0.08, 0.62, 1.45)
+			cam.zoom = Vector2(z, z)
+		elif event.button_index == MOUSE_BUTTON_MIDDLE:
+			cam_dragging = event.pressed
+	elif event is InputEventMouseMotion and cam_dragging and cam:
+		cam.position -= event.relative / cam.zoom.x
+		cam.position.x = clampf(cam.position.x, 340.0, 940.0)
+		cam.position.y = clampf(cam.position.y, 180.0, 560.0)
+
 	if current_phase != GameData.Phase.PREP or modal_panel.visible:
 		return
 
@@ -825,7 +920,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				prep_overlay.queue_redraw()
 	elif event is InputEventMouseButton and event.pressed:
 		var cell := GameData.world_to_cell(get_global_mouse_position())
-		if not GameData.is_buildable_cell(cell):
+		if not GameData.is_buildable_cell(cell) or is_cell_blocked(cell):
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_handle_cell_left_click(cell)
@@ -929,6 +1024,16 @@ func _start_combat_wave() -> void:
 		prep_overlay.queue_redraw()
 
 func _process(delta: float) -> void:
+	if current_phase == GameData.Phase.PREP and cam and not modal_panel.visible:
+		var pan := Vector2.ZERO
+		if Input.is_action_pressed("move_up"): pan.y -= 1.0
+		if Input.is_action_pressed("move_down"): pan.y += 1.0
+		if Input.is_action_pressed("move_left"): pan.x -= 1.0
+		if Input.is_action_pressed("move_right"): pan.x += 1.0
+		if pan.length_squared() > 0.0:
+			cam.position += pan.normalized() * 320.0 * delta
+			cam.position.x = clampf(cam.position.x, 340.0, 940.0)
+			cam.position.y = clampf(cam.position.y, 180.0, 560.0)
 	if current_phase != GameData.Phase.COMBAT:
 		return
 
@@ -975,6 +1080,10 @@ func _random_edge_position() -> Vector2:
 		_:
 			gx = max_idx
 			gy = randf_range(0.0, max_idx)
+	var c := Vector2i(int(gx), int(gy))
+	if is_cell_blocked(c):
+		gx = float(GameData.CORE_CELL.x)
+		gy = 0.0
 	return GameData.iso_to_screen(Vector2(gx, gy))
 
 func _spawn_resource_node(res_type: String) -> void:
@@ -982,7 +1091,7 @@ func _spawn_resource_node(res_type: String) -> void:
 	for x in range(GameData.GRID_SIZE):
 		for y in range(GameData.GRID_SIZE):
 			var c := Vector2i(x, y)
-			if not GameData.is_buildable_cell(c) and c != GameData.CORE_CELL:
+			if not GameData.is_buildable_cell(c) and c != GameData.CORE_CELL and not is_cell_blocked(c):
 				candidates.append(c)
 	if candidates.is_empty():
 		return
@@ -1230,7 +1339,7 @@ func _draw_prep_overlay() -> void:
 	for x in range(GameData.GRID_SIZE):
 		for y in range(GameData.GRID_SIZE):
 			var c := Vector2i(x, y)
-			if GameData.is_buildable_cell(c):
+			if GameData.is_buildable_cell(c) and not is_cell_blocked(c):
 				var pts := _iso_diamond_points(GameData.cell_to_world(c))
 				prep_overlay.draw_colored_polygon(pts, Color(0.25, 0.85, 0.50, 0.10))
 				prep_overlay.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.45, 0.98, 0.65, 0.65), 1.8)
@@ -1239,7 +1348,7 @@ func _draw_prep_overlay() -> void:
 	prep_overlay.draw_polyline(PackedVector2Array([bz_top, bz_right, bz_bot, bz_left, bz_top]), Color(0.38, 1.0, 0.68, 0.95), 4.0)
 
 	# Hover highlight
-	if GameData.is_buildable_cell(hover_cell) and selected_tool != "":
+	if GameData.is_buildable_cell(hover_cell) and not is_cell_blocked(hover_cell) and selected_tool != "":
 		var h_center := GameData.cell_to_world(hover_cell)
 		var h_pts := _iso_diamond_points(h_center)
 		var hl_fill := Color(0.35, 0.95, 0.55, 0.40)

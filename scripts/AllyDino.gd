@@ -41,8 +41,8 @@ func _ready() -> void:
 		sprite.hframes = 6
 		sprite.vframes = 2
 		sprite.frame = 0
-	sprite.scale = Vector2(0.50, 0.50)
-	sprite.position = Vector2(0, -18)
+	sprite.scale = Vector2(0.42, 0.42)
+	sprite.position = Vector2(0, -15)
 	add_child(sprite)
 
 func revive_for_prep() -> void:

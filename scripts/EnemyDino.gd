@@ -51,9 +51,9 @@ func _ready() -> void:
 		sprite.hframes = 6
 		sprite.vframes = 2
 		sprite.frame = 0
-	var s: float = 0.64 if is_boss else 0.42
+	var s: float = 0.54 if is_boss else 0.36
 	sprite.scale = Vector2(s, s)
-	sprite.position = Vector2(0, -20 if is_boss else -15)
+	sprite.position = Vector2(0, -18 if is_boss else -13)
 	sprite.modulate = Color(1.0, 0.75, 0.75) if not is_boss else Color(1.0, 0.88, 0.52)
 	add_child(sprite)
 
@@ -87,7 +87,8 @@ func _process(delta: float) -> void:
 	var stop_dist: float = attack_range + (18.0 if is_core else 6.0)
 
 	if dist > stop_dist:
-		var dir: Vector2 = (target_pos - position).normalized()
+		var steer_pos: Vector2 = main_ref.get_flow_next_pos(position) if is_core else target_pos
+		var dir: Vector2 = (steer_pos - position).normalized()
 		position += dir * eff_speed * delta
 		if sprite and absf(dir.x) > 0.05:
 			sprite.flip_h = dir.x < 0.0

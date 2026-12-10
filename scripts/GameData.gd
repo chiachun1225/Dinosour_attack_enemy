@@ -3,13 +3,13 @@ extends Node
 ## Central 2.5D isometric game data, 11 Q-version dinosaurs (from Drive Field Guide),
 ## 4 fixed weapons, and 10 wave configurations.
 
-const GRID_SIZE: int = 13
-const CORE_CELL: Vector2i = Vector2i(6, 6)
-const BUILD_RADIUS: int = 3
+const GRID_SIZE: int = 21
+const CORE_CELL: Vector2i = Vector2i(10, 10)
+const BUILD_RADIUS: int = 6
 
-const ISO_TILE_W: float = 68.0
-const ISO_TILE_H: float = 34.0
-const ISO_ORIGIN: Vector2 = Vector2(640.0, 155.0)
+const ISO_TILE_W: float = 54.0
+const ISO_TILE_H: float = 27.0
+const ISO_ORIGIN: Vector2 = Vector2(640.0, 95.0)
 
 const INITIAL_WOOD: int = 140
 const INITIAL_ORE: int = 90
