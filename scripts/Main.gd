@@ -317,10 +317,23 @@ func _build_hud() -> void:
 	lbl_phase.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top_hbox.add_child(lbl_phase)
 
-	# Wood & Ore with icons
+	# Wood & Ore with icons inside a recessed pill
+	var res_pill := PanelContainer.new()
+	var pill_sb := StyleBoxFlat.new()
+	pill_sb.bg_color = Color(0.06, 0.08, 0.08, 0.85)
+	pill_sb.border_color = Color(0.75, 0.65, 0.42, 0.45)
+	pill_sb.set_border_width_all(1)
+	pill_sb.set_corner_radius_all(12)
+	pill_sb.content_margin_left = 14
+	pill_sb.content_margin_right = 14
+	pill_sb.content_margin_top = 5
+	pill_sb.content_margin_bottom = 5
+	res_pill.add_theme_stylebox_override("panel", pill_sb)
+	top_hbox.add_child(res_pill)
+
 	var res_hbox := HBoxContainer.new()
-	res_hbox.add_theme_constant_override("separation", 16)
-	top_hbox.add_child(res_hbox)
+	res_hbox.add_theme_constant_override("separation", 18)
+	res_pill.add_child(res_hbox)
 
 	if ResourceLoader.exists("res://assets/sprites_25d/res_wood.png"):
 		var w_icon := TextureRect.new()
@@ -411,8 +424,9 @@ func _build_hud() -> void:
 	var build_sub := Label.new()
 	build_sub.text = "竹科殘骸 × 龍族鍛造武器"
 	build_sub.add_theme_font_size_override("font_size", 18)
-	build_sub.modulate = Color(0.62, 0.78, 0.68)
+	build_sub.modulate = Color(0.68, 0.82, 0.72)
 	left_vbox.add_child(build_sub)
+	left_vbox.add_child(HSeparator.new())
 
 	var build_scroll := ScrollContainer.new()
 	build_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -480,8 +494,9 @@ func _build_hud() -> void:
 	var dino_sub := Label.new()
 	dino_sub.text = "點擊夥伴卡片後於戰場佈陣"
 	dino_sub.add_theme_font_size_override("font_size", 18)
-	dino_sub.modulate = Color(0.65, 0.78, 0.70)
+	dino_sub.modulate = Color(0.68, 0.82, 0.72)
 	right_vbox.add_child(dino_sub)
+	right_vbox.add_child(HSeparator.new())
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -838,7 +853,7 @@ func _enter_prep_phase() -> void:
 	if core_sprite and ResourceLoader.exists(theme["core"]):
 		core_sprite.texture = load(theme["core"])
 		var tex_w: float = float(core_sprite.texture.get_width())
-		var s: float = 210.0 / maxf(1.0, tex_w)
+		var s: float = 250.0 / maxf(1.0, tex_w)
 		core_sprite.scale = Vector2(s, s)
 	starter_dino.reset_for_prep(GameData.cell_to_world(GameData.CORE_CELL))
 	for t in placed_towers.values():
@@ -879,6 +894,30 @@ func _refresh_ui() -> void:
 	_rebuild_build_buttons()
 	_rebuild_dino_buttons()
 
+func _make_icon_badge(tex: Texture2D, sz: float, border_col: Color) -> PanelContainer:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(sz, sz)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.08, 0.08, 0.85)
+	sb.border_color = border_col
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 4
+	sb.content_margin_right = 4
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	frame.add_theme_stylebox_override("panel", sb)
+
+	var icon := TextureRect.new()
+	icon.texture = tex
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(icon)
+	return frame
+
 func _rebuild_build_buttons() -> void:
 	for c in build_list_vbox.get_children():
 		c.queue_free()
@@ -886,56 +925,60 @@ func _rebuild_build_buttons() -> void:
 		var td: Dictionary = GameData.TOWERS[tid]
 		var can_afford: bool = (wood >= td["wood"] and ore >= td["ore"])
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 112)
+		btn.custom_minimum_size = Vector2(0, 118)
 		btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		btn.disabled = (current_phase != GameData.Phase.PREP)
 		if selected_tool == "tower:" + tid:
-			btn.modulate = Color(0.82, 1.0, 0.82) if can_afford else Color(1.0, 0.55, 0.55)
+			btn.modulate = Color(0.82, 1.0, 0.85) if can_afford else Color(1.0, 0.58, 0.58)
 		elif not can_afford:
-			btn.modulate = Color(0.75, 0.45, 0.45, 0.85)
+			btn.modulate = Color(0.76, 0.50, 0.50, 0.88)
 		btn.pressed.connect(func(): _select_tool("tower:" + tid))
 
+		var margin := MarginContainer.new()
+		margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		margin.add_theme_constant_override("margin_left", 10)
+		margin.add_theme_constant_override("margin_right", 10)
+		margin.add_theme_constant_override("margin_top", 8)
+		margin.add_theme_constant_override("margin_bottom", 8)
+		btn.add_child(margin)
+
 		var hbox := HBoxContainer.new()
-		hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 		hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hbox.add_theme_constant_override("separation", 8)
-		btn.add_child(hbox)
+		hbox.add_theme_constant_override("separation", 10)
+		margin.add_child(hbox)
 
 		if ResourceLoader.exists(td["sprite_path"]):
-			var icon := TextureRect.new()
-			icon.texture = load(td["sprite_path"])
-			icon.custom_minimum_size = Vector2(76, 76)
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			hbox.add_child(icon)
+			var badge_col := Color(0.45, 0.90, 0.62, 0.78) if can_afford else Color(0.88, 0.42, 0.42, 0.75)
+			hbox.add_child(_make_icon_badge(load(td["sprite_path"]), 74.0, badge_col))
 
 		var txt_vbox := VBoxContainer.new()
 		txt_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		txt_vbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		txt_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		txt_vbox.add_theme_constant_override("separation", 1)
+		txt_vbox.add_theme_constant_override("separation", 2)
 		hbox.add_child(txt_vbox)
 
 		var status_tag := "可建造" if can_afford else "素材不足"
 		var lbl_name := Label.new()
-		lbl_name.text = "%s [%s]" % [td["name_zh"], status_tag]
-		lbl_name.add_theme_font_size_override("font_size", 22)
-		lbl_name.modulate = Color(0.55, 1.0, 0.65) if can_afford else Color(1.0, 0.42, 0.42)
+		lbl_name.text = "%s · %s" % [td["name_zh"], status_tag]
+		lbl_name.add_theme_font_size_override("font_size", 21)
+		lbl_name.modulate = Color(0.58, 0.98, 0.70) if can_afford else Color(1.0, 0.46, 0.46)
 		lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt_vbox.add_child(lbl_name)
 
 		var lbl_cost := Label.new()
-		lbl_cost.text = "木:%d  礦:%d" % [td["wood"], td["ore"]]
-		lbl_cost.add_theme_font_size_override("font_size", 20)
-		lbl_cost.modulate = Color(0.98, 0.84, 0.45) if can_afford else Color(1.0, 0.65, 0.65)
+		lbl_cost.text = "木材 %d  ｜  礦石 %d" % [td["wood"], td["ore"]]
+		lbl_cost.add_theme_font_size_override("font_size", 18)
+		lbl_cost.modulate = Color(0.98, 0.85, 0.48) if can_afford else Color(1.0, 0.68, 0.68)
 		lbl_cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt_vbox.add_child(lbl_cost)
 
 		var lbl_desc := Label.new()
 		lbl_desc.text = td["desc_zh"]
 		lbl_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl_desc.add_theme_font_size_override("font_size", 18)
-		lbl_desc.modulate = Color(0.84, 0.88, 0.82)
+		lbl_desc.add_theme_font_size_override("font_size", 17)
+		lbl_desc.modulate = Color(0.84, 0.88, 0.84)
 		lbl_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt_vbox.add_child(lbl_desc)
 
@@ -948,69 +991,72 @@ func _rebuild_dino_buttons() -> void:
 	# Starter Dino card
 	var st: Dictionary = GameData.DINOS["velociraptor"]
 	var st_card := PanelContainer.new()
+	st_card.mouse_filter = Control.MOUSE_FILTER_PASS
 	dino_list_vbox.add_child(st_card)
 	var st_hbox := HBoxContainer.new()
-	st_hbox.add_theme_constant_override("separation", 8)
+	st_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st_hbox.add_theme_constant_override("separation", 10)
 	st_card.add_child(st_hbox)
 	if ResourceLoader.exists(st["sprite_path"]):
-		var st_icon := TextureRect.new()
-		st_icon.texture = load(st["sprite_path"])
-		st_icon.custom_minimum_size = Vector2(72, 72)
-		st_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		st_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		st_hbox.add_child(st_icon)
+		st_hbox.add_child(_make_icon_badge(load(st["sprite_path"]), 70.0, Color(0.45, 0.92, 0.76, 0.80)))
 	var st_lbl := Label.new()
-	st_lbl.text = "[最初夥伴] %s\n上下左右移動採集" % st["name_zh"]
+	st_lbl.text = "最初夥伴 · %s\n上下左右移動採集" % st["name_zh"]
 	st_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	st_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	st_lbl.add_theme_font_size_override("font_size", 20)
-	st_lbl.modulate = Color(0.68, 0.96, 0.82)
+	st_lbl.add_theme_font_size_override("font_size", 19)
+	st_lbl.modulate = Color(0.72, 0.96, 0.84)
+	st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	st_hbox.add_child(st_lbl)
 
 	for did in recruited_dinos:
 		var dd: Dictionary = GameData.DINOS[did]
 		var is_placed := _is_dino_placed(did)
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 108)
+		btn.custom_minimum_size = Vector2(0, 114)
 		btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		btn.disabled = (current_phase != GameData.Phase.PREP)
 		if selected_tool == "dino:" + did:
-			btn.modulate = Color(0.82, 0.95, 1.0)
+			btn.modulate = Color(0.84, 0.96, 1.0)
 		btn.pressed.connect(func(): _select_tool("dino:" + did))
 
+		var margin := MarginContainer.new()
+		margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		margin.add_theme_constant_override("margin_left", 10)
+		margin.add_theme_constant_override("margin_right", 10)
+		margin.add_theme_constant_override("margin_top", 8)
+		margin.add_theme_constant_override("margin_bottom", 8)
+		btn.add_child(margin)
+
 		var hbox := HBoxContainer.new()
-		hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 		hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hbox.add_theme_constant_override("separation", 8)
-		btn.add_child(hbox)
+		hbox.add_theme_constant_override("separation", 10)
+		margin.add_child(hbox)
 
 		if ResourceLoader.exists(dd["sprite_path"]):
-			var icon := TextureRect.new()
-			icon.texture = load(dd["sprite_path"])
-			icon.custom_minimum_size = Vector2(76, 76)
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			hbox.add_child(icon)
+			var badge_col := Color(0.45, 0.92, 0.68, 0.80) if is_placed else Color(0.92, 0.76, 0.42, 0.80)
+			hbox.add_child(_make_icon_badge(load(dd["sprite_path"]), 74.0, badge_col))
 
 		var txt_vbox := VBoxContainer.new()
 		txt_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		txt_vbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		txt_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		txt_vbox.add_theme_constant_override("separation", 1)
+		txt_vbox.add_theme_constant_override("separation", 2)
 		hbox.add_child(txt_vbox)
 
-		var status_str := "[已駐守]" if is_placed else "[待命]"
+		var status_str := "已駐守" if is_placed else "待命"
 		var lbl_name := Label.new()
-		lbl_name.text = "%s %s" % [dd["name_zh"], status_str]
-		lbl_name.add_theme_font_size_override("font_size", 22)
-		lbl_name.modulate = Color(0.55, 0.95, 0.72) if is_placed else Color(0.98, 0.85, 0.5)
+		lbl_name.text = "%s · %s" % [dd["name_zh"], status_str]
+		lbl_name.add_theme_font_size_override("font_size", 21)
+		lbl_name.modulate = Color(0.58, 0.96, 0.74) if is_placed else Color(0.98, 0.86, 0.52)
 		lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt_vbox.add_child(lbl_name)
 
 		var lbl_skill := Label.new()
-		lbl_skill.text = "%s\n技:%s" % [dd["trait_zh"].split("：")[0], dd["skill_zh"].split("：")[0]]
+		lbl_skill.text = "%s\n技：%s" % [dd["trait_zh"].split("：")[0], dd["skill_zh"].split("：")[0]]
 		lbl_skill.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl_skill.add_theme_font_size_override("font_size", 18)
+		lbl_skill.add_theme_font_size_override("font_size", 17)
+		lbl_skill.modulate = Color(0.86, 0.90, 0.86)
 		lbl_skill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt_vbox.add_child(lbl_skill)
 

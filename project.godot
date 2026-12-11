@@ -8,16 +8,21 @@
 
 config_version=5
 
+[animation]
+
+compatibility/default_parent_skeleton_in_mesh_instance_3d=true
+
 [application]
 
 config/name="恐龍家園守衛戰 (Dinosaur Homeland Defense)"
 run/main_scene="res://scenes/Main.tscn"
-config/features=PackedStringArray("4.3", "GL Compatibility")
+config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [autoload]
 
 GameData="*res://scripts/GameData.gd"
+_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [display]
 
@@ -26,10 +31,14 @@ window/size/viewport_height=1440
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
+
 [gui]
 
 theme/custom="res://assets/theme/storybook_theme.tres"
-theme/custom_font="res://assets/fonts/NotoSansTC-VF.ttf"
+theme/custom_font="res://assets/fonts/jf-openhuninn-2.0.ttf"
 
 [input]
 
@@ -65,7 +74,6 @@ dash={
 
 [rendering]
 
-environment/defaults/default_clear_color=Color(0.14, 0.15, 0.17, 1)
-textures/canvas_textures/default_texture_filter=1
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.14, 0.15, 0.17, 1)
