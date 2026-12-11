@@ -137,11 +137,10 @@ func apply_shield(duration: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 44.0, Color(0.03, 0.03, 0.03, 0.48))
 	if shield_timer > 0.0:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
 		draw_arc(Vector2.ZERO, 44.0, 0.0, TAU, 20, Color(0.35, 0.8, 1.0, 0.85), 4.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	var bar_w: float = 68.0
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
