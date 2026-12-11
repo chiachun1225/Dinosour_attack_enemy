@@ -51,9 +51,9 @@ func _ready() -> void:
 		sprite.hframes = 6
 		sprite.vframes = 2
 		sprite.frame = 0
-	var s: float = 0.96 if is_boss else 0.64
+	var s: float = 1.14 if is_boss else 0.78
 	sprite.scale = Vector2(s, s)
-	sprite.position = Vector2(0, -32 if is_boss else -22)
+	sprite.position = Vector2(0, -38 if is_boss else -26)
 	sprite.modulate = Color(1.0, 0.75, 0.75) if not is_boss else Color(1.0, 0.88, 0.52)
 	add_child(sprite)
 
@@ -132,6 +132,8 @@ func take_damage(amount: float, silent: bool = false) -> void:
 		return
 	hp -= amount
 	if not silent:
+		if main_ref and main_ref.has_method("play_sfx"):
+			main_ref.play_sfx("hit", -5.0)
 		if main_ref and main_ref.has_method("spawn_floating_text"):
 			var is_big: bool = amount >= 45.0
 			main_ref.spawn_floating_text(position, "-%d" % ceili(amount), Color(1.0, 0.85, 0.3) if is_big else Color(1.0, 1.0, 1.0), 30 if is_big else 24)
@@ -143,7 +145,9 @@ func take_damage(amount: float, silent: bool = false) -> void:
 	if hp <= 0.0:
 		hp = 0.0
 		if main_ref and main_ref.has_method("spawn_fx"):
-			main_ref.spawn_fx(position, Color(1.0, 0.45, 0.2), 75.0 if is_boss else 42.0, true)
+			main_ref.spawn_fx(position, Color(1.0, 0.45, 0.2), 82.0 if is_boss else 48.0, true)
+		if main_ref and main_ref.has_method("play_sfx"):
+			main_ref.play_sfx("explosion", 1.0 if is_boss else -3.0)
 		if is_boss and main_ref and main_ref.has_method("shake_camera"):
 			main_ref.shake_camera(14.0)
 		emit_signal("died", self)
@@ -153,7 +157,7 @@ func take_damage(amount: float, silent: bool = false) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 44.0 if is_boss else 28.0, Color(0.05, 0.04, 0.03, 0.35))
+	draw_circle(Vector2.ZERO, 54.0 if is_boss else 35.0, Color(0.03, 0.03, 0.03, 0.48))
 	if is_boss:
 		draw_arc(Vector2.ZERO, 52.0, 0.0, TAU, 28, Color(1.0, 0.8, 0.15, 0.95), 4.5)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

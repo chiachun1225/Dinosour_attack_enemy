@@ -12,6 +12,7 @@ const ResourceNodeScript = preload("res://scripts/ResourceNode.gd")
 const EffectPulseScript = preload("res://scripts/EffectPulse.gd")
 const ProjectileScript = preload("res://scripts/Projectile.gd")
 const FloatingTextScript = preload("res://scripts/FloatingText.gd")
+const SfxScript = preload("res://scripts/Sfx.gd")
 
 var current_phase: int = GameData.Phase.PREP
 var current_round: int = 1
@@ -77,6 +78,9 @@ var modal_btn: Button
 var confirm_panel: PanelContainer
 var confirm_body: Label
 var zoom_box: VBoxContainer
+var btn_speed: Button
+var game_speed: float = 1.0
+var sfx: SfxPlayer
 var dpad_panel: Control
 var dpad_dir_state: Dictionary = {"up": false, "down": false, "left": false, "right": false}
 var rotate_overlay: ColorRect
@@ -87,6 +91,8 @@ func _ready() -> void:
 	cam.position = Vector2(1280, 720)
 	cam.zoom = Vector2(1.0, 1.0)
 	add_child(cam)
+	sfx = SfxScript.new()
+	add_child(sfx)
 	_build_hud()
 	_build_scene_layers()
 	_init_new_game()
@@ -655,9 +661,16 @@ func _build_hud() -> void:
 	zoom_box.offset_left = -486.0
 	zoom_box.offset_top = 116.0
 	zoom_box.offset_right = -420.0
-	zoom_box.offset_bottom = 260.0
+	zoom_box.offset_bottom = 326.0
 	zoom_box.add_theme_constant_override("separation", 8)
 	ui_root.add_child(zoom_box)
+
+	btn_speed = Button.new()
+	btn_speed.text = "1x"
+	btn_speed.custom_minimum_size = Vector2(60, 54)
+	btn_speed.add_theme_font_size_override("font_size", 24)
+	btn_speed.pressed.connect(_toggle_game_speed)
+	zoom_box.add_child(btn_speed)
 
 	var btn_zin := Button.new()
 	btn_zin.text = "+"
@@ -726,6 +739,18 @@ func _build_hud() -> void:
 	rot_desc.add_theme_font_size_override("font_size", 22)
 	rot_desc.modulate = Color(0.80, 0.86, 0.82)
 	rot_vbox.add_child(rot_desc)
+
+func _toggle_game_speed() -> void:
+	game_speed = 2.0 if game_speed < 1.5 else 1.0
+	Engine.time_scale = game_speed
+	if btn_speed:
+		btn_speed.text = "2x" if game_speed > 1.5 else "1x"
+		btn_speed.modulate = Color(1.0, 0.85, 0.40) if game_speed > 1.5 else Color(1.0, 1.0, 1.0)
+	play_sfx("build", -4.0, 0.02)
+
+func play_sfx(sound_name: String, vol_offset: float = 0.0, pitch_jitter: float = 0.05) -> void:
+	if sfx:
+		sfx.play(sound_name, vol_offset, pitch_jitter)
 
 func _adjust_zoom(delta_z: float) -> void:
 	if cam == null:
@@ -1247,6 +1272,8 @@ func _handle_cell_left_click(cell: Vector2i) -> void:
 		tower.destroyed.connect(_on_tower_destroyed)
 		entities_layer.add_child(tower)
 		placed_towers[cell] = tower
+		play_sfx("build")
+		spawn_fx(tower.position, Color(0.45, 0.95, 0.65), 38.0, true)
 		_refresh_ui()
 		queue_redraw()
 	elif selected_tool.begins_with("dino:"):
@@ -1263,6 +1290,8 @@ func _handle_cell_left_click(cell: Vector2i) -> void:
 		ally.position = GameData.cell_to_world(cell)
 		entities_layer.add_child(ally)
 		placed_dinos[cell] = ally
+		play_sfx("build")
+		spawn_fx(ally.position, Color(0.45, 0.85, 1.0), 42.0, true)
 		_refresh_ui()
 		queue_redraw()
 
@@ -1274,11 +1303,13 @@ func _handle_cell_right_click(cell: Vector2i) -> void:
 		ore += td["ore"]
 		t.queue_free()
 		placed_towers.erase(cell)
+		play_sfx("demolish")
 		_refresh_ui()
 		queue_redraw()
 	elif placed_dinos.has(cell):
 		placed_dinos[cell].queue_free()
 		placed_dinos.erase(cell)
+		play_sfx("demolish")
 		_refresh_ui()
 		queue_redraw()
 
@@ -1302,6 +1333,7 @@ func _begin_combat_wave_confirmed() -> void:
 	current_phase = GameData.Phase.COMBAT
 	selected_tool = ""
 	hover_cell = Vector2i(-1, -1)
+	play_sfx("wave_start", 1.0, 0.0)
 
 	var wave: Dictionary = GameData.WAVES[current_round - 1]
 	enemies_remaining_to_spawn.clear()
@@ -1425,12 +1457,13 @@ func _spawn_resource_node(res_type: String) -> void:
 	active_resources.append(node)
 
 func _on_resource_collected(res_type: String, amount: int) -> void:
+	play_sfx("pickup", 0.0, 0.04)
 	if res_type == "wood":
 		wood += amount
-		spawn_fx(starter_dino.position, Color(0.85, 0.6, 0.25), 32.0)
+		spawn_fx(starter_dino.position, Color(1.0, 0.80, 0.28), 48.0, true)
 	else:
 		ore += amount
-		spawn_fx(starter_dino.position, Color(0.35, 0.85, 1.0), 32.0)
+		spawn_fx(starter_dino.position, Color(0.35, 0.90, 1.0), 48.0, true)
 	lbl_wood.text = "%d" % wood
 	lbl_ore.text = "%d" % ore
 

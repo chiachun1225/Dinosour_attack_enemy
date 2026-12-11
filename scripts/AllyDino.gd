@@ -41,7 +41,7 @@ func _ready() -> void:
 		sprite.hframes = 6
 		sprite.vframes = 2
 		sprite.frame = 0
-	sprite.scale = Vector2(0.76, 0.76)
+	sprite.scale = Vector2(0.90, 0.90)
 	sprite.position = Vector2(0, -26)
 	add_child(sprite)
 
@@ -211,7 +211,7 @@ func apply_shield(duration: float) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 34.0, Color(0.05, 0.04, 0.03, 0.35))
+	draw_circle(Vector2.ZERO, 42.0, Color(0.03, 0.03, 0.03, 0.48))
 	if shield_timer > 0.0:
 		draw_arc(Vector2.ZERO, 42.0, 0.0, TAU, 20, Color(0.35, 0.85, 1.0, 0.85), 4.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -40,7 +40,7 @@ func _ready() -> void:
 		sprite.hframes = 6
 		sprite.vframes = 2
 		sprite.frame = 0
-	sprite.scale = Vector2(0.76, 0.76)
+	sprite.scale = Vector2(0.90, 0.90)
 	sprite.position = Vector2(0, -26)
 	add_child(sprite)
 	emit_signal("hp_changed", hp, max_hp)
@@ -151,7 +151,7 @@ func heal(amount: float) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 34.0, Color(0.05, 0.04, 0.03, 0.35))
+	draw_circle(Vector2.ZERO, 42.0, Color(0.03, 0.03, 0.03, 0.48))
 	var ring_color := Color(0.25, 0.98, 0.72, 0.9) if not is_resting else Color(0.9, 0.3, 0.3, 0.75)
 	draw_arc(Vector2.ZERO, 40.0, 0.0, TAU, 24, ring_color, 4.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

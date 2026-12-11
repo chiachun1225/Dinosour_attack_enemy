@@ -47,9 +47,9 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	if is_arrow:
-		draw_line(Vector2(-18, 0), Vector2(14, 0), color, 4.5)
-		draw_polygon(PackedVector2Array([Vector2(18, 0), Vector2(6, -6), Vector2(6, 6)]), PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]))
+		draw_line(Vector2(-24, 0), Vector2(16, 0), color, 6.0)
+		draw_polygon(PackedVector2Array([Vector2(20, 0), Vector2(7, -7), Vector2(7, 7)]), PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]))
 	else:
-		draw_circle(Vector2.ZERO, radius + 4.0, Color(color.r, color.g, color.b, 0.32))
+		draw_circle(Vector2.ZERO, radius + 6.0, Color(color.r, color.g, color.b, 0.42))
 		draw_circle(Vector2.ZERO, radius, color)
-		draw_circle(Vector2(-radius * 0.25, -radius * 0.25), radius * 0.38, Color(1, 1, 1, 0.75))
+		draw_circle(Vector2(-radius * 0.25, -radius * 0.25), radius * 0.38, Color(1, 1, 1, 0.85))

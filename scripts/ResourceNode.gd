@@ -31,7 +31,7 @@ func _ready() -> void:
 	var tex_path := "res://assets/sprites_25d/res_wood.png" if res_type == "wood" else "res://assets/sprites_25d/res_ore.png"
 	if ResourceLoader.exists(tex_path):
 		sprite.texture = load(tex_path)
-	sprite.scale = Vector2(0.92, 0.92)
+	sprite.scale = Vector2(1.08, 1.08)
 	sprite.position = Vector2(0, -20)
 	add_child(sprite)
 

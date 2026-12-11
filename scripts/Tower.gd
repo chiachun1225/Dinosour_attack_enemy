@@ -40,8 +40,8 @@ func _ready() -> void:
 		sprite.hframes = 6
 		sprite.vframes = 1
 		sprite.frame = 0
-	sprite.scale = Vector2(0.76, 0.76)
-	sprite.position = Vector2(0, -24)
+	sprite.scale = Vector2(0.90, 0.90)
+	sprite.position = Vector2(0, -28)
 	add_child(sprite)
 
 func _process(delta: float) -> void:
@@ -73,6 +73,8 @@ func _process(delta: float) -> void:
 			fire_anim_timer = 0.42
 			if sprite:
 				sprite.flip_h = target.position.x < position.x
+			main_ref.play_sfx("shoot_sniper", -3.0)
+			main_ref.spawn_fx(position + Vector2(0, -28), Color(1.0, 0.95, 0.55), 24.0, true)
 			var dmg_val: float = damage
 			main_ref.spawn_projectile(position + Vector2(0, -28), target, target.position, 1050.0, 0.0, Color(1.0, 0.92, 0.45), 9.0, true, func(hit_pos: Vector2, hit_node: Node2D):
 				if hit_node != null and is_instance_valid(hit_node) and hit_node.hp > 0.0:
@@ -86,13 +88,16 @@ func _process(delta: float) -> void:
 			fire_anim_timer = 0.55
 			if sprite:
 				sprite.flip_h = target.position.x < position.x
+			main_ref.play_sfx("shoot_cannon", 0.0)
+			main_ref.spawn_fx(position + Vector2(0, -34), Color(1.0, 0.65, 0.25), 32.0, true)
 			var dmg_val: float = damage
 			var aoe_val: float = aoe_radius
 			main_ref.spawn_projectile(position + Vector2(0, -34), target, target.position, 680.0, 130.0, Color(0.95, 0.58, 0.22), 18.0, true, func(hit_pos: Vector2, _hit_node: Node2D):
 				for enemy in main_ref.get_enemies_in_radius(hit_pos, aoe_val):
 					enemy.take_damage(dmg_val)
 				main_ref.spawn_fx(hit_pos, Color(1.0, 0.52, 0.18), aoe_val, true)
-				main_ref.shake_camera(9.0)
+				main_ref.play_sfx("explosion", 0.0)
+				main_ref.shake_camera(10.0)
 			)
 	elif tower_id == "barricade":
 		var nearby: Array = main_ref.get_enemies_in_radius(position, attack_range)
@@ -103,11 +108,13 @@ func _process(delta: float) -> void:
 				enemy.take_damage(damage)
 				enemy.apply_slow(1.2)
 			main_ref.spawn_fx(position, Color(0.92, 0.68, 0.32), attack_range * 0.9)
+			main_ref.play_sfx("hit", -3.0)
 	elif tower_id == "totem":
 		cd_timer = cooldown
 		fire_anim_timer = 0.52
 		main_ref.heal_allies_in_radius(position, attack_range, damage)
 		main_ref.spawn_fx(position, Color(0.3, 1.0, 0.75), attack_range * 0.5, true)
+		main_ref.play_sfx("heal", -5.0)
 		main_ref.spawn_floating_text(position, "+%d 治療" % int(damage), Color(0.35, 1.0, 0.65), 24)
 
 func take_damage(amount: float, attacker: Node = null) -> void:
@@ -131,7 +138,7 @@ func apply_shield(duration: float) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 36.0, Color(0.05, 0.04, 0.03, 0.35))
+	draw_circle(Vector2.ZERO, 44.0, Color(0.03, 0.03, 0.03, 0.48))
 	if shield_timer > 0.0:
 		draw_arc(Vector2.ZERO, 44.0, 0.0, TAU, 20, Color(0.35, 0.8, 1.0, 0.85), 4.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
