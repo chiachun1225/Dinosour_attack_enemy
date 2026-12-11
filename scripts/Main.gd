@@ -771,11 +771,11 @@ func _build_hud() -> void:
 	rot_vbox.add_theme_constant_override("separation", 16)
 	rot_card.add_child(rot_vbox)
 
-	var rot_icon := Label.new()
-	rot_icon.text = "↻"
-	rot_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rot_icon.add_theme_font_size_override("font_size", 72)
-	rot_icon.modulate = Color(0.95, 0.82, 0.46)
+	var rot_icon := Control.new()
+	rot_icon.custom_minimum_size = Vector2(120, 92)
+	rot_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rot_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rot_icon.draw.connect(_draw_rotate_icon.bind(rot_icon))
 	rot_vbox.add_child(rot_icon)
 
 	var rot_title := Label.new()
@@ -857,11 +857,46 @@ func _adjust_zoom(delta_z: float) -> void:
 	var z: float = clampf(cam.zoom.x + delta_z, 0.55, 2.40)
 	cam.zoom = Vector2(z, z)
 
+func _draw_rotate_icon(ctrl: Control) -> void:
+	var c := ctrl.size * 0.5
+	var gold := Color(0.95, 0.82, 0.46, 0.98)
+	var dim := Color(0.55, 0.92, 0.72, 0.85)
+	# Landscape phone frame
+	var phone := Rect2(c.x - 36.0, c.y - 20.0, 72.0, 44.0)
+	ctrl.draw_rect(phone, Color(0.14, 0.22, 0.20, 0.9), true)
+	ctrl.draw_rect(phone, gold, false, 3.5)
+	# Dynamic island pill inside landscape phone
+	ctrl.draw_rect(Rect2(c.x - 28.0, c.y - 8.0, 6.0, 16.0), gold, true)
+	# Curved rotation arrow above
+	ctrl.draw_arc(c, 42.0, deg_to_rad(-145.0), deg_to_rad(-35.0), 20, dim, 3.5)
+	var tip := c + Vector2(cos(deg_to_rad(-35.0)), sin(deg_to_rad(-35.0))) * 42.0
+	ctrl.draw_polygon(PackedVector2Array([tip + Vector2(4, 6), tip + Vector2(-9, 1), tip + Vector2(2, -8)]), PackedColorArray([dim, dim, dim]))
+
 func _apply_responsive_layout() -> void:
 	var win_sz: Vector2 = Vector2(DisplayServer.window_get_size())
 	var is_touch: bool = DisplayServer.is_touchscreen_available() or OS.has_feature("web_android") or OS.has_feature("web_ios")
 	var min_dim: float = minf(win_sz.x, win_sz.y)
 	var is_portrait_win: bool = win_sz.y > win_sz.x
+
+	var css_min_dim: float = min_dim
+	var css_w: float = win_sz.x
+	var sai_l_css: float = 0.0
+	var sai_r_css: float = 0.0
+	var sai_b_css: float = 0.0
+	if OS.has_feature("web"):
+		var jw = JavaScriptBridge.eval("window.innerWidth || 0")
+		var jh = JavaScriptBridge.eval("window.innerHeight || 0")
+		if typeof(jw) in [TYPE_INT, TYPE_FLOAT] and typeof(jh) in [TYPE_INT, TYPE_FLOAT] and float(jw) > 0.0 and float(jh) > 0.0:
+			css_w = float(jw)
+			css_min_dim = minf(float(jw), float(jh))
+		var jl = JavaScriptBridge.eval("parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sai-l')) || 0")
+		var jr = JavaScriptBridge.eval("parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sai-r')) || 0")
+		var jb = JavaScriptBridge.eval("parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sai-b')) || 0")
+		if typeof(jl) in [TYPE_INT, TYPE_FLOAT]: sai_l_css = float(jl)
+		if typeof(jr) in [TYPE_INT, TYPE_FLOAT]: sai_r_css = float(jr)
+		if typeof(jb) in [TYPE_INT, TYPE_FLOAT]: sai_b_css = float(jb)
+
+	var is_phone_landscape: bool = (not is_portrait_win) and (css_min_dim <= 500.0)
 
 	# Scale UI & Camera cleanly for PC (2K/1080p), Tablet, Landscape Mobile, and Portrait Mobile
 	var in_combat: bool = (current_phase == GameData.Phase.COMBAT)
@@ -870,21 +905,25 @@ func _apply_responsive_layout() -> void:
 		if is_portrait_win:
 			cam.zoom = Vector2(1.85, 1.85)
 		elif in_combat:
-			var cz: float = 0.80 if (is_touch or min_dim < 700.0) else 0.76
+			var cz: float = 0.80 if (is_touch or css_min_dim < 700.0) else 0.76
 			cam.zoom = Vector2(cz, cz)
-		elif is_touch or min_dim < 700.0:
-			cam.zoom = Vector2(1.35, 1.35)
-		elif min_dim < 950.0:
+		elif is_phone_landscape:
+			cam.zoom = Vector2(1.25, 1.25)
+		elif is_touch or css_min_dim < 700.0:
+			cam.zoom = Vector2(1.30, 1.30)
+		elif css_min_dim < 950.0:
 			cam.zoom = Vector2(1.05, 1.05)
 		else:
 			cam.zoom = Vector2(1.0, 1.0)
 
 	if is_portrait_win:
 		scale_factor = 3.1
-	elif is_touch or min_dim < 700.0:
-		scale_factor = 1.95 if min_dim < 550.0 else 1.50
-	elif min_dim < 950.0:
-		scale_factor = 1.25
+	elif is_phone_landscape:
+		scale_factor = 2.25
+	elif is_touch or css_min_dim < 700.0:
+		scale_factor = 1.45
+	elif css_min_dim < 950.0:
+		scale_factor = 1.20
 	else:
 		scale_factor = 1.0
 
@@ -894,9 +933,16 @@ func _apply_responsive_layout() -> void:
 	var is_portrait: bool = vis.y > vis.x
 	if rotate_overlay:
 		rotate_overlay.visible = is_portrait
-	var side_w: float = clampf(vis.x * 0.22, 260.0, 396.0)
+	var ui_per_css: float = vis.x / maxf(1.0, css_w)
+	var safe_l: float = sai_l_css * ui_per_css
+	var safe_r: float = sai_r_css * ui_per_css
+	var safe_b: float = sai_b_css * ui_per_css
+	var usable_w: float = maxf(640.0, vis.x - safe_l - safe_r)
+	var side_w: float = clampf(usable_w * (0.28 if is_phone_landscape else 0.22), 270.0, 396.0)
 
 	if top_bar:
+		top_bar.offset_left = safe_l
+		top_bar.offset_right = -safe_r
 		top_bar.offset_bottom = 175.0 if is_portrait else 94.0
 
 	if is_portrait:
@@ -936,21 +982,23 @@ func _apply_responsive_layout() -> void:
 		if left_panel:
 			left_panel.visible = not in_combat
 			left_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-			left_panel.offset_left = 12.0
+			left_panel.offset_left = 12.0 + safe_l
 			left_panel.offset_top = 104.0
-			left_panel.offset_right = 12.0 + side_w
-			left_panel.offset_bottom = -16.0
+			left_panel.offset_right = 12.0 + safe_l + side_w
+			left_panel.offset_bottom = -(16.0 + safe_b * 0.5)
 		if right_panel:
 			right_panel.visible = not in_combat
 			right_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-			right_panel.offset_left = -(12.0 + side_w)
+			right_panel.offset_left = -(12.0 + safe_r + side_w)
 			right_panel.offset_top = 104.0
-			right_panel.offset_right = -12.0
-			right_panel.offset_bottom = -16.0
+			right_panel.offset_right = -(12.0 + safe_r)
+			right_panel.offset_bottom = -(16.0 + safe_b * 0.5)
 		if hint_panel:
 			hint_panel.visible = not in_combat
-			hint_panel.offset_left = side_w + 24.0
-			hint_panel.offset_right = -(side_w + 24.0)
+			hint_panel.offset_left = 12.0 + safe_l + side_w + 12.0
+			hint_panel.offset_right = -(12.0 + safe_r + side_w + 12.0)
+			hint_panel.offset_top = -(70.0 + safe_b * 0.5)
+			hint_panel.offset_bottom = -(12.0 + safe_b * 0.5)
 		if modal_panel:
 			modal_panel.offset_left = -520.0
 			modal_panel.offset_right = 520.0
@@ -962,8 +1010,8 @@ func _apply_responsive_layout() -> void:
 			confirm_panel.offset_top = -190.0
 			confirm_panel.offset_bottom = 190.0
 		if zoom_box:
-			zoom_box.offset_left = -84.0 if in_combat else -(side_w + 84.0)
-			zoom_box.offset_right = -20.0 if in_combat else -(side_w + 20.0)
+			zoom_box.offset_left = -(safe_r + 84.0) if in_combat else -(safe_r + side_w + 84.0)
+			zoom_box.offset_right = -(safe_r + 20.0) if in_combat else -(safe_r + side_w + 20.0)
 			zoom_box.offset_top = 108.0
 			zoom_box.offset_bottom = 318.0
 
