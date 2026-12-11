@@ -15,7 +15,6 @@ var attack_range: float = 58.0
 var attack_cd: float = 0.65
 var attack_timer: float = 0.0
 
-var touch_move_vec: Vector2 = Vector2.ZERO
 var has_move_target: bool = false
 var move_target: Vector2 = Vector2.ZERO
 var is_resting: bool = false
@@ -60,7 +59,6 @@ func reset_for_prep(home_pos: Vector2) -> void:
 	hp = max_hp
 	is_resting = false
 	rest_timer = 0.0
-	touch_move_vec = Vector2.ZERO
 	has_move_target = false
 	modulate = Color.WHITE
 	if sprite:
@@ -85,22 +83,8 @@ func _process(delta: float) -> void:
 			queue_redraw()
 		return
 
-	var move_vec: Vector2 = touch_move_vec
-	if Input.is_action_pressed("move_up"):
-		move_vec.y -= 1.0
-	if Input.is_action_pressed("move_down"):
-		move_vec.y += 1.0
-	if Input.is_action_pressed("move_left"):
-		move_vec.x -= 1.0
-	if Input.is_action_pressed("move_right"):
-		move_vec.x += 1.0
-
-	if move_vec.length_squared() > 0.0:
-		has_move_target = false
-		move_vec = move_vec.normalized()
-		if absf(move_vec.x) > 0.05 and sprite:
-			sprite.flip_h = move_vec.x < 0.0
-	elif has_move_target:
+	var move_vec: Vector2 = Vector2.ZERO
+	if has_move_target:
 		var diff: Vector2 = move_target - position
 		if diff.length() <= 12.0:
 			has_move_target = false

@@ -85,8 +85,6 @@ var zoom_box: VBoxContainer
 var btn_speed: Button
 var game_speed: float = 1.0
 var sfx: SfxPlayer
-var dpad_panel: Control
-var dpad_dir_state: Dictionary = {"up": false, "down": false, "left": false, "right": false}
 var rotate_overlay: ColorRect
 
 func _ready() -> void:
@@ -633,32 +631,6 @@ func _build_hud() -> void:
 	)
 	c_hbox.add_child(btn_confirm_go)
 
-	# --- MOBILE / TABLET VIRTUAL D-PAD (visible during COMBAT) ---
-	dpad_panel = Control.new()
-	dpad_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	dpad_panel.offset_left = 430.0
-	dpad_panel.offset_top = -340.0
-	dpad_panel.offset_right = 700.0
-	dpad_panel.offset_bottom = -80.0
-	dpad_panel.visible = false
-	ui_root.add_child(dpad_panel)
-
-	var dpad_grid := GridContainer.new()
-	dpad_grid.columns = 3
-	dpad_grid.add_theme_constant_override("h_separation", 4)
-	dpad_grid.add_theme_constant_override("v_separation", 4)
-	dpad_panel.add_child(dpad_grid)
-
-	dpad_grid.add_child(_make_dpad_spacer())
-	dpad_grid.add_child(_make_dpad_btn("上", "up"))
-	dpad_grid.add_child(_make_dpad_spacer())
-	dpad_grid.add_child(_make_dpad_btn("左", "left"))
-	dpad_grid.add_child(_make_dpad_spacer())
-	dpad_grid.add_child(_make_dpad_btn("右", "right"))
-	dpad_grid.add_child(_make_dpad_spacer())
-	dpad_grid.add_child(_make_dpad_btn("下", "down"))
-	dpad_grid.add_child(_make_dpad_spacer())
-
 	# --- ON-SCREEN ZOOM CONTROLS (+ / -) ---
 	zoom_box = VBoxContainer.new()
 	zoom_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -763,23 +735,6 @@ func _adjust_zoom(delta_z: float) -> void:
 	var z: float = clampf(cam.zoom.x + delta_z, 0.55, 2.40)
 	cam.zoom = Vector2(z, z)
 
-func _make_dpad_spacer() -> Control:
-	var c := Control.new()
-	c.custom_minimum_size = Vector2(82, 82)
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return c
-
-func _make_dpad_btn(label_txt: String, dir_key: String) -> Button:
-	var b := Button.new()
-	b.text = label_txt
-	b.custom_minimum_size = Vector2(82, 82)
-	b.add_theme_font_size_override("font_size", 28)
-	b.modulate = Color(1, 1, 1, 0.85)
-	b.button_down.connect(func(): _set_dpad_dir(dir_key, true))
-	b.button_up.connect(func(): _set_dpad_dir(dir_key, false))
-	b.mouse_exited.connect(func(): _set_dpad_dir(dir_key, false))
-	return b
-
 func _apply_responsive_layout() -> void:
 	var win_sz: Vector2 = Vector2(DisplayServer.window_get_size())
 	var is_touch: bool = DisplayServer.is_touchscreen_available() or OS.has_feature("web_android") or OS.has_feature("web_ios")
@@ -840,11 +795,6 @@ func _apply_responsive_layout() -> void:
 		if hint_panel:
 			hint_panel.offset_left = 10.0
 			hint_panel.offset_right = -10.0
-		if dpad_panel:
-			dpad_panel.offset_left = 18.0
-			dpad_panel.offset_top = -760.0
-			dpad_panel.offset_right = 310.0
-			dpad_panel.offset_bottom = -490.0
 		if modal_panel:
 			modal_panel.offset_left = -(vis.x * 0.46)
 			modal_panel.offset_right = (vis.x * 0.46)
@@ -862,12 +812,14 @@ func _apply_responsive_layout() -> void:
 			zoom_box.offset_bottom = 326.0
 	else:
 		if left_panel:
+			left_panel.visible = not in_combat
 			left_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 			left_panel.offset_left = 12.0
 			left_panel.offset_top = 104.0
 			left_panel.offset_right = 12.0 + side_w
 			left_panel.offset_bottom = -16.0
 		if right_panel:
+			right_panel.visible = not in_combat
 			right_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 			right_panel.offset_left = -(12.0 + side_w)
 			right_panel.offset_top = 104.0
@@ -876,11 +828,6 @@ func _apply_responsive_layout() -> void:
 		if hint_panel:
 			hint_panel.offset_left = 18.0 if in_combat else (side_w + 24.0)
 			hint_panel.offset_right = -18.0 if in_combat else -(side_w + 24.0)
-		if dpad_panel:
-			dpad_panel.offset_left = side_w + 24.0
-			dpad_panel.offset_top = -340.0
-			dpad_panel.offset_right = side_w + 300.0
-			dpad_panel.offset_bottom = -80.0
 		if modal_panel:
 			modal_panel.offset_left = -520.0
 			modal_panel.offset_right = 520.0
@@ -896,16 +843,6 @@ func _apply_responsive_layout() -> void:
 			zoom_box.offset_right = -20.0 if in_combat else -(side_w + 20.0)
 			zoom_box.offset_top = 108.0
 			zoom_box.offset_bottom = 318.0
-
-func _set_dpad_dir(dir_key: String, pressed: bool) -> void:
-	dpad_dir_state[dir_key] = pressed
-	if starter_dino:
-		var v := Vector2.ZERO
-		if dpad_dir_state["up"]: v.y -= 1.0
-		if dpad_dir_state["down"]: v.y += 1.0
-		if dpad_dir_state["left"]: v.x -= 1.0
-		if dpad_dir_state["right"]: v.x += 1.0
-		starter_dino.touch_move_vec = v
 
 func _init_new_game() -> void:
 	for t in placed_towers.values():
@@ -970,20 +907,16 @@ func _refresh_ui() -> void:
 			left_panel.visible = true
 		if right_panel:
 			right_panel.visible = true
-		if dpad_panel:
-			dpad_panel.visible = false
 	elif current_phase == GameData.Phase.COMBAT:
 		lbl_phase.text = "【九降風來襲 · 守衛戰】"
 		lbl_phase.modulate = Color(1.0, 0.48, 0.38)
 		btn_start_wave.disabled = true
 		btn_start_wave.text = "龍群交戰中..."
-		lbl_hint.text = "點擊／輕點地面移動迅猛龍（也支援 WASD）採集外圍限時素材！回合結束未採素材將消失！"
+		lbl_hint.text = "點擊／輕點地面移動迅猛龍採集外圍限時素材！回合結束未採素材將消失！"
 		if left_panel:
 			left_panel.visible = false
 		if right_panel:
 			right_panel.visible = false
-		if dpad_panel:
-			dpad_panel.visible = false
 
 	_apply_responsive_layout()
 
@@ -1100,7 +1033,7 @@ func _rebuild_dino_buttons() -> void:
 	if ResourceLoader.exists(st["sprite_path"]):
 		st_hbox.add_child(_make_icon_badge(load(st["sprite_path"]), 70.0, Color(0.45, 0.92, 0.76, 0.80)))
 	var st_lbl := Label.new()
-	st_lbl.text = "最初夥伴 · %s\n上下左右移動採集" % st["name_zh"]
+	st_lbl.text = "最初夥伴 · %s\n點擊／輕點地面移動採集" % st["name_zh"]
 	st_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	st_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	st_lbl.add_theme_font_size_override("font_size", 19)
