@@ -32,6 +32,10 @@ var user_zoom_set: bool = false
 var touch_points: Dictionary = {}
 var last_pinch_dist: float = 0.0
 var was_pinching: bool = false
+var press_screen_pos: Vector2 = Vector2.ZERO
+var press_dragged: bool = false
+var left_mouse_down: bool = false
+var touch_had_multi: bool = false
 
 var selected_tool: String = ""
 var hover_cell: Vector2i = Vector2i(-1, -1)
@@ -1164,8 +1168,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			touch_points[event.index] = event.position
-			if touch_points.size() >= 2:
+			if touch_points.size() == 1:
+				press_screen_pos = event.position
+				press_dragged = false
+				touch_had_multi = false
+			elif touch_points.size() >= 2:
 				was_pinching = true
+				touch_had_multi = true
+				press_dragged = true
 				var pts := touch_points.values()
 				last_pinch_dist = pts[0].distance_to(pts[1])
 		else:
@@ -1177,6 +1187,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		touch_points[event.index] = event.position
 		if touch_points.size() == 2:
 			was_pinching = true
+			touch_had_multi = true
+			press_dragged = true
 			var pts := touch_points.values()
 			var dist: float = pts[0].distance_to(pts[1])
 			if last_pinch_dist > 10.0:
@@ -1186,6 +1198,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				cam.zoom = Vector2(z, z)
 			last_pinch_dist = dist
 		elif touch_points.size() == 1 and not was_pinching:
+			if event.position.distance_to(press_screen_pos) > 12.0:
+				press_dragged = true
 			cam.position -= event.relative / cam.zoom.x
 			cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
 			cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
@@ -1200,10 +1214,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			_adjust_zoom(-0.10)
 		elif event.button_index == MOUSE_BUTTON_MIDDLE:
 			cam_dragging = event.pressed
-	elif event is InputEventMouseMotion and cam_dragging and cam:
-		cam.position -= event.relative / cam.zoom.x
-		cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
-		cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				left_mouse_down = true
+				press_screen_pos = event.position
+				press_dragged = false
+			else:
+				var should_click: bool = left_mouse_down and (not press_dragged) and (not was_pinching) and (not touch_had_multi) and (event.position.distance_to(press_screen_pos) <= 14.0)
+				left_mouse_down = false
+				press_dragged = false
+				if should_click and not (rotate_overlay and rotate_overlay.visible) and current_phase == GameData.Phase.PREP and not modal_panel.visible:
+					var world_pos := get_global_mouse_position()
+					var is_demolish: bool = (selected_tool == "sell")
+					var cell := _find_demolish_target_cell(world_pos) if is_demolish else GameData.world_to_cell(world_pos)
+					if GameData.is_buildable_cell(cell) and not is_cell_blocked(cell):
+						_handle_cell_left_click(cell)
+	elif event is InputEventMouseMotion and cam:
+		if cam_dragging:
+			cam.position -= event.relative / cam.zoom.x
+			cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
+			cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
+		elif left_mouse_down and touch_points.is_empty():
+			if press_dragged or event.position.distance_to(press_screen_pos) > 14.0:
+				press_dragged = true
+				cam.position -= event.relative / cam.zoom.x
+				cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
+				cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
 
 	if rotate_overlay and rotate_overlay.visible:
 		return
@@ -1219,16 +1255,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			queue_redraw()
 			if prep_overlay:
 				prep_overlay.queue_redraw()
-	elif event is InputEventMouseButton and event.pressed:
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		var world_pos := get_global_mouse_position()
-		var is_demolish: bool = (event.button_index == MOUSE_BUTTON_RIGHT) or (event.button_index == MOUSE_BUTTON_LEFT and selected_tool == "sell")
-		var cell := _find_demolish_target_cell(world_pos) if is_demolish else GameData.world_to_cell(world_pos)
+		var cell := _find_demolish_target_cell(world_pos)
 		if not GameData.is_buildable_cell(cell) or is_cell_blocked(cell):
 			return
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			_handle_cell_left_click(cell)
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_handle_cell_right_click(cell)
+		_handle_cell_right_click(cell)
 
 func _find_demolish_target_cell(world_pos: Vector2) -> Vector2i:
 	var exact_cell := GameData.world_to_cell(world_pos)
