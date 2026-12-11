@@ -1302,7 +1302,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var z: float = clampf(cam.zoom.x * factor, 0.55, 2.40)
 				cam.zoom = Vector2(z, z)
 			last_pinch_dist = dist
-		elif touch_points.size() == 1 and not was_pinching:
+		elif touch_points.size() == 1 and not was_pinching and current_phase == GameData.Phase.PREP:
 			if event.position.distance_to(press_screen_pos) > 12.0:
 				press_dragged = true
 			cam.position -= event.relative / cam.zoom.x
@@ -1325,7 +1325,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				press_screen_pos = event.position
 				press_dragged = false
 			else:
-				var should_click: bool = left_mouse_down and (not press_dragged) and (not was_pinching) and (not touch_had_multi) and (event.position.distance_to(press_screen_pos) <= 14.0)
+				var dist_ok: bool = (current_phase == GameData.Phase.COMBAT) or (event.position.distance_to(press_screen_pos) <= 14.0)
+				var should_click: bool = left_mouse_down and (not press_dragged) and (not was_pinching) and (not touch_had_multi) and dist_ok
 				left_mouse_down = false
 				press_dragged = false
 				if should_click and not (rotate_overlay and rotate_overlay.visible) and not (title_overlay and title_overlay.visible) and not modal_panel.visible:
@@ -1338,7 +1339,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					elif current_phase == GameData.Phase.COMBAT and starter_dino:
 						starter_dino.set_move_target(world_pos)
 						spawn_fx(starter_dino.move_target, Color(0.35, 0.98, 0.72), 28.0, true)
-	elif event is InputEventMouseMotion and cam:
+	elif event is InputEventMouseMotion and cam and current_phase == GameData.Phase.PREP:
 		if cam_dragging:
 			cam.position -= event.relative / cam.zoom.x
 			cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
