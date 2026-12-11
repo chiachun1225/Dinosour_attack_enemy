@@ -43,6 +43,7 @@ func _build_all_streams() -> void:
 	streams["explosion"] = _gen_explosion(0.36)
 	streams["pickup"] = _gen_arpeggio([784.0, 1174.66], 0.11, 0.65)
 	streams["build"] = _gen_arpeggio([440.0, 659.25], 0.065, 0.55)
+	streams["ui_click"] = _gen_arpeggio([680.0, 1020.0], 0.04, 0.45)
 	streams["demolish"] = _gen_sweep(0.14, 520.0, 190.0, 0.15, 0.50)
 	streams["heal"] = _gen_arpeggio([659.25, 880.0], 0.09, 0.40)
 	streams["wave_start"] = _gen_horn(0.55)

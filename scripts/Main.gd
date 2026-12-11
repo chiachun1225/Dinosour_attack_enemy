@@ -83,6 +83,7 @@ var confirm_panel: PanelContainer
 var confirm_body: Label
 var zoom_box: VBoxContainer
 var btn_speed: Button
+var btn_sell: Button
 var game_speed: float = 1.0
 var sfx: SfxPlayer
 var title_overlay: ColorRect
@@ -454,7 +455,7 @@ func _build_hud() -> void:
 	build_list_vbox.add_theme_constant_override("separation", 10)
 	build_scroll_vbox.add_child(build_list_vbox)
 
-	var btn_sell := Button.new()
+	btn_sell = Button.new()
 	btn_sell.text = "拆除工事 (全額退還 100%)"
 	btn_sell.custom_minimum_size = Vector2(0, 58)
 	btn_sell.add_theme_font_size_override("font_size", 20)
@@ -869,7 +870,7 @@ func _apply_responsive_layout() -> void:
 		if is_portrait_win:
 			cam.zoom = Vector2(1.85, 1.85)
 		elif in_combat:
-			var cz: float = 1.0 if (is_touch or min_dim < 700.0) else 0.92
+			var cz: float = 0.80 if (is_touch or min_dim < 700.0) else 0.76
 			cam.zoom = Vector2(cz, cz)
 		elif is_touch or min_dim < 700.0:
 			cam.zoom = Vector2(1.35, 1.35)
@@ -1082,18 +1083,43 @@ func _make_icon_badge(tex: Texture2D, sz: float, border_col: Color) -> PanelCont
 	frame.add_child(icon)
 	return frame
 
+func _apply_selected_style(btn: Button, border_col: Color, bg_col: Color) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(12)
+	sb.shadow_color = Color(border_col.r, border_col.g, border_col.b, 0.35)
+	sb.shadow_size = 8
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_stylebox_override("hover", sb)
+	btn.add_theme_stylebox_override("pressed", sb)
+
 func _rebuild_build_buttons() -> void:
+	if btn_sell:
+		if selected_tool == "sell":
+			btn_sell.text = "★ 拆除模式中（點擊目標）"
+			_apply_selected_style(btn_sell, Color(1.0, 0.68, 0.25, 1.0), Color(0.28, 0.16, 0.08, 0.96))
+		else:
+			btn_sell.text = "拆除工事 (全額退還 100%)"
+			btn_sell.remove_theme_stylebox_override("normal")
+			btn_sell.remove_theme_stylebox_override("hover")
+			btn_sell.remove_theme_stylebox_override("pressed")
 	for c in build_list_vbox.get_children():
 		c.queue_free()
 	for tid in ["crossbow", "catapult", "barricade", "totem"]:
 		var td: Dictionary = GameData.TOWERS[tid]
 		var can_afford: bool = (wood >= td["wood"] and ore >= td["ore"])
+		var is_selected: bool = (selected_tool == "tower:" + tid)
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(0, 118)
 		btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		btn.disabled = (current_phase != GameData.Phase.PREP)
-		if selected_tool == "tower:" + tid:
-			btn.modulate = Color(0.82, 1.0, 0.85) if can_afford else Color(1.0, 0.58, 0.58)
+		if is_selected:
+			if can_afford:
+				_apply_selected_style(btn, Color(0.38, 1.0, 0.68, 1.0), Color(0.11, 0.27, 0.20, 0.96))
+			else:
+				_apply_selected_style(btn, Color(1.0, 0.38, 0.38, 1.0), Color(0.30, 0.11, 0.11, 0.96))
 		elif not can_afford:
 			btn.modulate = Color(0.76, 0.50, 0.50, 0.88)
 		btn.pressed.connect(func(): _select_tool("tower:" + tid))
@@ -1123,7 +1149,7 @@ func _rebuild_build_buttons() -> void:
 		txt_vbox.add_theme_constant_override("separation", 2)
 		hbox.add_child(txt_vbox)
 
-		var status_tag := "可建造" if can_afford else "素材不足"
+		var status_tag := ("★ 已選取" if is_selected else "可建造") if can_afford else ("★ 已選取(不足)" if is_selected else "素材不足")
 		var lbl_name := Label.new()
 		lbl_name.text = "%s · %s" % [td["name_zh"], status_tag]
 		lbl_name.add_theme_font_size_override("font_size", 21)
@@ -1180,7 +1206,7 @@ func _rebuild_dino_buttons() -> void:
 		btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		btn.disabled = (current_phase != GameData.Phase.PREP)
 		if selected_tool == "dino:" + did:
-			btn.modulate = Color(0.84, 0.96, 1.0)
+			_apply_selected_style(btn, Color(0.45, 0.88, 1.0, 1.0), Color(0.10, 0.22, 0.30, 0.96))
 		btn.pressed.connect(func(): _select_tool("dino:" + did))
 
 		var margin := MarginContainer.new()
@@ -1236,6 +1262,7 @@ func _select_tool(tool_id: String) -> void:
 	if current_phase != GameData.Phase.PREP:
 		return
 	selected_tool = tool_id
+	play_sfx("ui_click", -2.0, 0.03)
 	_rebuild_build_buttons()
 	_rebuild_dino_buttons()
 	queue_redraw()
@@ -1456,6 +1483,8 @@ func _begin_combat_wave_confirmed() -> void:
 	current_phase = GameData.Phase.COMBAT
 	selected_tool = ""
 	hover_cell = Vector2i(-1, -1)
+	if not user_zoom_set and cam:
+		cam.position = Vector2(1280, 720)
 	play_sfx("wave_start", 1.0, 0.0)
 
 	var wave: Dictionary = GameData.WAVES[current_round - 1]
