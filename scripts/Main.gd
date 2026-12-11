@@ -826,8 +826,9 @@ func _apply_responsive_layout() -> void:
 			right_panel.offset_right = -12.0
 			right_panel.offset_bottom = -16.0
 		if hint_panel:
-			hint_panel.offset_left = 18.0 if in_combat else (side_w + 24.0)
-			hint_panel.offset_right = -18.0 if in_combat else -(side_w + 24.0)
+			hint_panel.visible = not in_combat
+			hint_panel.offset_left = side_w + 24.0
+			hint_panel.offset_right = -(side_w + 24.0)
 		if modal_panel:
 			modal_panel.offset_left = -520.0
 			modal_panel.offset_right = 520.0
@@ -907,16 +908,19 @@ func _refresh_ui() -> void:
 			left_panel.visible = true
 		if right_panel:
 			right_panel.visible = true
+		if hint_panel:
+			hint_panel.visible = true
 	elif current_phase == GameData.Phase.COMBAT:
 		lbl_phase.text = "【九降風來襲 · 守衛戰】"
 		lbl_phase.modulate = Color(1.0, 0.48, 0.38)
 		btn_start_wave.disabled = true
 		btn_start_wave.text = "龍群交戰中..."
-		lbl_hint.text = "點擊／輕點地面移動迅猛龍採集外圍限時素材！回合結束未採素材將消失！"
 		if left_panel:
 			left_panel.visible = false
 		if right_panel:
 			right_panel.visible = false
+		if hint_panel:
+			hint_panel.visible = false
 
 	_apply_responsive_layout()
 
