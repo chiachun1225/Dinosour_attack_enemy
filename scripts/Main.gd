@@ -1127,20 +1127,44 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseMotion:
-		var cell := GameData.world_to_cell(get_global_mouse_position())
+		var world_pos := get_global_mouse_position()
+		var cell := _find_demolish_target_cell(world_pos) if selected_tool == "sell" else GameData.world_to_cell(world_pos)
 		if cell != hover_cell:
 			hover_cell = cell
 			queue_redraw()
 			if prep_overlay:
 				prep_overlay.queue_redraw()
 	elif event is InputEventMouseButton and event.pressed:
-		var cell := GameData.world_to_cell(get_global_mouse_position())
+		var world_pos := get_global_mouse_position()
+		var is_demolish: bool = (event.button_index == MOUSE_BUTTON_RIGHT) or (event.button_index == MOUSE_BUTTON_LEFT and selected_tool == "sell")
+		var cell := _find_demolish_target_cell(world_pos) if is_demolish else GameData.world_to_cell(world_pos)
 		if not GameData.is_buildable_cell(cell) or is_cell_blocked(cell):
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_handle_cell_left_click(cell)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_handle_cell_right_click(cell)
+
+func _find_demolish_target_cell(world_pos: Vector2) -> Vector2i:
+	var exact_cell := GameData.world_to_cell(world_pos)
+	if placed_towers.has(exact_cell) or placed_dinos.has(exact_cell):
+		return exact_cell
+	var snap_radius: float = 115.0
+	var best_dist: float = snap_radius
+	var best_cell: Vector2i = exact_cell
+	for c in placed_towers.keys():
+		var c_pos := GameData.cell_to_world(c)
+		var d: float = minf(world_pos.distance_to(c_pos), world_pos.distance_to(c_pos - Vector2(0, 18)))
+		if d < best_dist:
+			best_dist = d
+			best_cell = c
+	for c in placed_dinos.keys():
+		var c_pos := GameData.cell_to_world(c)
+		var d: float = minf(world_pos.distance_to(c_pos), world_pos.distance_to(c_pos - Vector2(0, 18)))
+		if d < best_dist:
+			best_dist = d
+			best_cell = c
+	return best_cell
 
 func _handle_cell_left_click(cell: Vector2i) -> void:
 	if selected_tool == "sell":
@@ -1601,12 +1625,20 @@ func _draw_prep_overlay() -> void:
 	# Draw thick glowing outer frame around the entire buildable zone
 	prep_overlay.draw_polyline(PackedVector2Array([bz_top, bz_right, bz_bot, bz_left, bz_top]), Color(0.38, 1.0, 0.68, 0.95), 4.0)
 
+	# When demolish tool is active, mark removable structures with subtle target rings
+	if selected_tool == "sell":
+		for c in placed_towers.keys():
+			prep_overlay.draw_arc(GameData.cell_to_world(c), 34.0, 0.0, TAU, 28, Color(1.0, 0.65, 0.25, 0.45), 2.0)
+		for c in placed_dinos.keys():
+			prep_overlay.draw_arc(GameData.cell_to_world(c), 34.0, 0.0, TAU, 28, Color(1.0, 0.65, 0.25, 0.45), 2.0)
+
 	# Hover highlight
 	if GameData.is_buildable_cell(hover_cell) and not is_cell_blocked(hover_cell) and selected_tool != "":
 		var h_center := GameData.cell_to_world(hover_cell)
 		var h_pts := _iso_diamond_points(h_center)
 		var hl_fill := Color(0.35, 0.95, 0.55, 0.40)
 		var hl_line := Color(0.45, 1.0, 0.65, 1.0)
+		var hl_width: float = 3.0
 		if selected_tool.begins_with("tower:"):
 			var tid := selected_tool.substr(6)
 			var td: Dictionary = GameData.TOWERS[tid]
@@ -1618,10 +1650,18 @@ func _draw_prep_overlay() -> void:
 			else:
 				prep_overlay.draw_arc(h_center, td["range"], 0.0, TAU, 36, Color(0.45, 1.0, 0.65, 0.5), 2.0)
 		elif selected_tool == "sell":
-			hl_fill = Color(1.0, 0.65, 0.25, 0.40)
-			hl_line = Color(1.0, 0.75, 0.3, 1.0)
+			var has_target := placed_towers.has(hover_cell) or placed_dinos.has(hover_cell)
+			if has_target:
+				hl_fill = Color(1.0, 0.35, 0.22, 0.48)
+				hl_line = Color(1.0, 0.58, 0.25, 1.0)
+				hl_width = 4.0
+				prep_overlay.draw_arc(h_center, 46.0, 0.0, TAU, 36, Color(1.0, 0.72, 0.28, 0.95), 3.0)
+			else:
+				hl_fill = Color(1.0, 0.65, 0.25, 0.16)
+				hl_line = Color(1.0, 0.65, 0.25, 0.50)
+				hl_width = 2.0
 		prep_overlay.draw_colored_polygon(h_pts, hl_fill)
-		prep_overlay.draw_polyline(PackedVector2Array([h_pts[0], h_pts[1], h_pts[2], h_pts[3], h_pts[0]]), hl_line, 3.0)
+		prep_overlay.draw_polyline(PackedVector2Array([h_pts[0], h_pts[1], h_pts[2], h_pts[3], h_pts[0]]), hl_line, hl_width)
 
 func _draw() -> void:
 	# Overgrown post-human Hsinchu urban slate backdrop (covers any aspect ratio)

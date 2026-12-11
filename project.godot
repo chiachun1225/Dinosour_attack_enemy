@@ -38,7 +38,7 @@ enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 [gui]
 
 theme/custom="res://assets/theme/storybook_theme.tres"
-theme/custom_font="res://assets/fonts/jf-openhuninn-2.0.ttf"
+theme/custom_font="res://assets/fonts/NotoSansTC-VF.ttf"
 
 [input]
 
