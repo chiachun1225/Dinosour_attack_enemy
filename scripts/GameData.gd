@@ -11,9 +11,35 @@ const ISO_TILE_W: float = 104.0
 const ISO_TILE_H: float = 52.0
 const ISO_ORIGIN: Vector2 = Vector2(1280.0, 200.0)
 
-const INITIAL_WOOD: int = 140
-const INITIAL_ORE: int = 90
+const INITIAL_WOOD: int = 130
+const INITIAL_ORE: int = 80
 const CORE_MAX_HP: float = 1000.0
+
+static var difficulty_mode: String = "normal"
+
+const DIFFICULTIES: Dictionary = {
+	"normal": {
+		"name_zh": "標準守衛",
+		"init_wood": 130,
+		"init_ore": 80,
+		"hp_mult": 1.0,
+		"dmg_mult": 1.0,
+		"count_mult": 1.0,
+		"interval_mult": 1.0,
+	},
+	"hard": {
+		"name_zh": "末日生存",
+		"init_wood": 80,
+		"init_ore": 45,
+		"hp_mult": 1.45,
+		"dmg_mult": 1.35,
+		"count_mult": 1.35,
+		"interval_mult": 0.72,
+	},
+}
+
+static func get_diff() -> Dictionary:
+	return DIFFICULTIES.get(difficulty_mode, DIFFICULTIES["normal"])
 
 enum Phase {
 	PREP,

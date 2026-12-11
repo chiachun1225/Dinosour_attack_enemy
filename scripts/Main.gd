@@ -85,6 +85,7 @@ var zoom_box: VBoxContainer
 var btn_speed: Button
 var game_speed: float = 1.0
 var sfx: SfxPlayer
+var title_overlay: ColorRect
 var rotate_overlay: ColorRect
 
 func _ready() -> void:
@@ -662,6 +663,81 @@ func _build_hud() -> void:
 	btn_zout.pressed.connect(func(): _adjust_zoom(-0.18))
 	zoom_box.add_child(btn_zout)
 
+	# --- TITLE / ENTRY SCREEN WITH DIFFICULTY SELECTION ---
+	title_overlay = ColorRect.new()
+	title_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_overlay.color = Color(0.03, 0.05, 0.06, 0.72)
+	title_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	title_overlay.visible = true
+	ui_root.add_child(title_overlay)
+
+	var title_center := CenterContainer.new()
+	title_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_overlay.add_child(title_center)
+
+	var title_card := PanelContainer.new()
+	title_card.custom_minimum_size = Vector2(760, 0)
+	var t_sb := StyleBoxFlat.new()
+	t_sb.bg_color = Color(0.07, 0.09, 0.10, 0.94)
+	t_sb.border_color = Color(0.84, 0.72, 0.45, 0.92)
+	t_sb.set_border_width_all(3)
+	t_sb.set_corner_radius_all(20)
+	t_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
+	t_sb.shadow_size = 18
+	t_sb.content_margin_left = 36
+	t_sb.content_margin_right = 36
+	t_sb.content_margin_top = 32
+	t_sb.content_margin_bottom = 32
+	title_card.add_theme_stylebox_override("panel", t_sb)
+	title_center.add_child(title_card)
+
+	var t_vbox := VBoxContainer.new()
+	t_vbox.add_theme_constant_override("separation", 16)
+	title_card.add_child(t_vbox)
+
+	var t_badge := Label.new()
+	t_badge.text = "新竹末日遺跡生存戰  ·  2.5D 塔防 × 戰術採集"
+	t_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t_badge.add_theme_font_size_override("font_size", 20)
+	t_badge.modulate = Color(0.55, 0.95, 0.72)
+	t_vbox.add_child(t_badge)
+
+	var t_title := Label.new()
+	t_title.text = "恐龍家園守衛戰"
+	t_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t_title.add_theme_font_size_override("font_size", 54)
+	t_title.modulate = Color(0.99, 0.91, 0.66)
+	t_vbox.add_child(t_title)
+
+	t_vbox.add_child(HSeparator.new())
+
+	var t_desc := Label.new()
+	t_desc.text = "人類退場後的新竹廢墟，率領迅猛龍與收編頭目守衛最後家園！\n資源有限，戰鬥中點擊地面移動搶素材、佈陣迎戰十波龍潮。"
+	t_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t_desc.add_theme_font_size_override("font_size", 21)
+	t_desc.modulate = Color(0.84, 0.89, 0.85)
+	t_vbox.add_child(t_desc)
+
+	var t_pick := Label.new()
+	t_pick.text = "選擇挑戰難度開始"
+	t_pick.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t_pick.add_theme_font_size_override("font_size", 22)
+	t_pick.modulate = Color(0.95, 0.82, 0.46)
+	t_vbox.add_child(t_pick)
+
+	var diff_hbox := HBoxContainer.new()
+	diff_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	diff_hbox.add_theme_constant_override("separation", 22)
+	t_vbox.add_child(diff_hbox)
+
+	var btn_norm := _make_difficulty_btn("標準守衛（一般）", "初始 木材 130 / 礦石 80\n標準波次節奏 · 適合首次體驗", Color(0.45, 0.92, 0.68), "normal")
+	diff_hbox.add_child(btn_norm)
+
+	var btn_hard := _make_difficulty_btn("末日生存（困難）", "初始 木材 80 / 礦石 45\n敵軍 +45% 血量與密集攻勢", Color(1.0, 0.48, 0.38), "hard")
+	diff_hbox.add_child(btn_hard)
+
 	# --- STRICT LANDSCAPE OVERLAY (shown only when screen is portrait) ---
 	rotate_overlay = ColorRect.new()
 	rotate_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -715,6 +791,51 @@ func _build_hud() -> void:
 	rot_desc.add_theme_font_size_override("font_size", 22)
 	rot_desc.modulate = Color(0.80, 0.86, 0.82)
 	rot_vbox.add_child(rot_desc)
+
+func _make_difficulty_btn(title_txt: String, desc_txt: String, accent: Color, mode: String) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(324, 138)
+	btn.pressed.connect(func(): _start_with_difficulty(mode))
+
+	var m := MarginContainer.new()
+	m.set_anchors_preset(Control.PRESET_FULL_RECT)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_left", 16)
+	m.add_theme_constant_override("margin_right", 16)
+	m.add_theme_constant_override("margin_top", 14)
+	m.add_theme_constant_override("margin_bottom", 14)
+	btn.add_child(m)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 8)
+	m.add_child(vb)
+
+	var lt := Label.new()
+	lt.text = title_txt
+	lt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lt.add_theme_font_size_override("font_size", 26)
+	lt.modulate = accent
+	lt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(lt)
+
+	var ld := Label.new()
+	ld.text = desc_txt
+	ld.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ld.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ld.add_theme_font_size_override("font_size", 18)
+	ld.modulate = Color(0.86, 0.90, 0.86)
+	ld.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(ld)
+	return btn
+
+func _start_with_difficulty(mode: String) -> void:
+	GameData.difficulty_mode = mode
+	if title_overlay:
+		title_overlay.visible = false
+	play_sfx("wave_start", -2.0, 0.0)
+	_init_new_game()
 
 func _toggle_game_speed() -> void:
 	game_speed = 2.0 if game_speed < 1.5 else 1.0
@@ -862,13 +983,19 @@ func _init_new_game() -> void:
 		if is_instance_valid(r): r.queue_free()
 	active_resources.clear()
 
+	var diff: Dictionary = GameData.get_diff()
 	current_round = 1
-	wood = GameData.INITIAL_WOOD
-	ore = GameData.INITIAL_ORE
+	wood = int(diff["init_wood"])
+	ore = int(diff["init_ore"])
 	core_hp = GameData.CORE_MAX_HP
 	recruited_dinos.clear()
 	selected_tool = ""
 	modal_panel.visible = false
+	game_speed = 1.0
+	Engine.time_scale = 1.0
+	if btn_speed:
+		btn_speed.text = "1x"
+		btn_speed.modulate = Color.WHITE
 
 	_enter_prep_phase()
 
@@ -1174,7 +1301,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var should_click: bool = left_mouse_down and (not press_dragged) and (not was_pinching) and (not touch_had_multi) and (event.position.distance_to(press_screen_pos) <= 14.0)
 				left_mouse_down = false
 				press_dragged = false
-				if should_click and not (rotate_overlay and rotate_overlay.visible) and not modal_panel.visible:
+				if should_click and not (rotate_overlay and rotate_overlay.visible) and not (title_overlay and title_overlay.visible) and not modal_panel.visible:
 					var world_pos := get_global_mouse_position()
 					if current_phase == GameData.Phase.PREP:
 						var is_demolish: bool = (selected_tool == "sell")
@@ -1196,7 +1323,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
 				cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
 
-	if rotate_overlay and rotate_overlay.visible:
+	if (rotate_overlay and rotate_overlay.visible) or (title_overlay and title_overlay.visible):
 		return
 
 	if modal_panel.visible:
@@ -1332,9 +1459,11 @@ func _begin_combat_wave_confirmed() -> void:
 	play_sfx("wave_start", 1.0, 0.0)
 
 	var wave: Dictionary = GameData.WAVES[current_round - 1]
+	var diff: Dictionary = GameData.get_diff()
 	enemies_remaining_to_spawn.clear()
 	var minions: Array = wave["minions"]
-	for i in range(wave["count"]):
+	var total_count: int = maxi(1, roundi(float(wave["count"]) * float(diff["count_mult"])))
+	for i in range(total_count):
 		var m_id: String = minions[i % minions.size()]
 		enemies_remaining_to_spawn.append({
 			"id": m_id,
@@ -1348,7 +1477,7 @@ func _begin_combat_wave_confirmed() -> void:
 		"hp_mult": wave["hp_mult"],
 		"boss_hp": wave["boss_hp"]
 	})
-	spawn_interval = wave["interval"]
+	spawn_interval = maxf(0.35, float(wave["interval"]) * float(diff["interval_mult"]))
 	spawn_timer = 0.6
 
 	resource_spawn_queue.clear()
@@ -1502,6 +1631,8 @@ func _on_wave_cleared() -> void:
 func _on_modal_btn_pressed() -> void:
 	modal_panel.visible = false
 	if current_phase == GameData.Phase.VICTORY or current_phase == GameData.Phase.DEFEAT:
+		if title_overlay:
+			title_overlay.visible = true
 		_init_new_game()
 
 func damage_core(amount: float) -> void:

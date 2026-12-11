@@ -39,6 +39,9 @@ func setup(p_dino_id: String, p_is_boss: bool, p_hp_mult: float, p_boss_hp: floa
 		attack_damage = data["attack"] * 0.58 * (0.85 + 0.1 * p_hp_mult)
 		base_speed = data["speed"] * 0.78
 
+	var diff: Dictionary = GameData.get_diff()
+	max_hp *= float(diff["hp_mult"])
+	attack_damage *= float(diff["dmg_mult"])
 	hp = max_hp
 	attack_range = 60.0 if data["is_ranged"] else 48.0
 	attack_cd = data["attack_cd"] * 1.15
