@@ -787,10 +787,14 @@ func _apply_responsive_layout() -> void:
 	var is_portrait_win: bool = win_sz.y > win_sz.x
 
 	# Scale UI & Camera cleanly for PC (2K/1080p), Tablet, Landscape Mobile, and Portrait Mobile
+	var in_combat: bool = (current_phase == GameData.Phase.COMBAT)
 	var scale_factor: float = 1.0
 	if not user_zoom_set and cam:
 		if is_portrait_win:
 			cam.zoom = Vector2(1.85, 1.85)
+		elif in_combat:
+			var cz: float = 1.0 if (is_touch or min_dim < 700.0) else 0.92
+			cam.zoom = Vector2(cz, cz)
 		elif is_touch or min_dim < 700.0:
 			cam.zoom = Vector2(1.35, 1.35)
 		elif min_dim < 950.0:
@@ -870,8 +874,8 @@ func _apply_responsive_layout() -> void:
 			right_panel.offset_right = -12.0
 			right_panel.offset_bottom = -16.0
 		if hint_panel:
-			hint_panel.offset_left = side_w + 24.0
-			hint_panel.offset_right = -(side_w + 24.0)
+			hint_panel.offset_left = 18.0 if in_combat else (side_w + 24.0)
+			hint_panel.offset_right = -18.0 if in_combat else -(side_w + 24.0)
 		if dpad_panel:
 			dpad_panel.offset_left = side_w + 24.0
 			dpad_panel.offset_top = -340.0
@@ -888,10 +892,10 @@ func _apply_responsive_layout() -> void:
 			confirm_panel.offset_top = -190.0
 			confirm_panel.offset_bottom = 190.0
 		if zoom_box:
-			zoom_box.offset_left = -(side_w + 84.0)
-			zoom_box.offset_right = -(side_w + 20.0)
+			zoom_box.offset_left = -84.0 if in_combat else -(side_w + 84.0)
+			zoom_box.offset_right = -20.0 if in_combat else -(side_w + 20.0)
 			zoom_box.offset_top = 108.0
-			zoom_box.offset_bottom = 246.0
+			zoom_box.offset_bottom = 318.0
 
 func _set_dpad_dir(dir_key: String, pressed: bool) -> void:
 	dpad_dir_state[dir_key] = pressed
@@ -962,6 +966,10 @@ func _refresh_ui() -> void:
 		btn_start_wave.disabled = false
 		btn_start_wave.text = "吹響號角 · 迎戰第 %d 波" % current_round
 		lbl_hint.text = "先點選左側工事或右側恐龍再於菱格佈陣  |  右鍵：全額退還拆除  |  部署完成點擊左側開戰"
+		if left_panel:
+			left_panel.visible = true
+		if right_panel:
+			right_panel.visible = true
 		if dpad_panel:
 			dpad_panel.visible = false
 	elif current_phase == GameData.Phase.COMBAT:
@@ -969,9 +977,15 @@ func _refresh_ui() -> void:
 		lbl_phase.modulate = Color(1.0, 0.48, 0.38)
 		btn_start_wave.disabled = true
 		btn_start_wave.text = "龍群交戰中..."
-		lbl_hint.text = "使用方向鍵 / WASD / 螢幕方向盤操控迅猛龍採集外圍限時素材！回合結束未採素材將消失！"
+		lbl_hint.text = "點擊／輕點地面移動迅猛龍（也支援 WASD）採集外圍限時素材！回合結束未採素材將消失！"
+		if left_panel:
+			left_panel.visible = false
+		if right_panel:
+			right_panel.visible = false
 		if dpad_panel:
-			dpad_panel.visible = true
+			dpad_panel.visible = false
+
+	_apply_responsive_layout()
 
 	lbl_wood.text = "%d" % wood
 	lbl_ore.text = "%d" % ore
@@ -1223,12 +1237,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				var should_click: bool = left_mouse_down and (not press_dragged) and (not was_pinching) and (not touch_had_multi) and (event.position.distance_to(press_screen_pos) <= 14.0)
 				left_mouse_down = false
 				press_dragged = false
-				if should_click and not (rotate_overlay and rotate_overlay.visible) and current_phase == GameData.Phase.PREP and not modal_panel.visible:
+				if should_click and not (rotate_overlay and rotate_overlay.visible) and not modal_panel.visible:
 					var world_pos := get_global_mouse_position()
-					var is_demolish: bool = (selected_tool == "sell")
-					var cell := _find_demolish_target_cell(world_pos) if is_demolish else GameData.world_to_cell(world_pos)
-					if GameData.is_buildable_cell(cell) and not is_cell_blocked(cell):
-						_handle_cell_left_click(cell)
+					if current_phase == GameData.Phase.PREP:
+						var is_demolish: bool = (selected_tool == "sell")
+						var cell := _find_demolish_target_cell(world_pos) if is_demolish else GameData.world_to_cell(world_pos)
+						if GameData.is_buildable_cell(cell) and not is_cell_blocked(cell):
+							_handle_cell_left_click(cell)
+					elif current_phase == GameData.Phase.COMBAT and starter_dino:
+						starter_dino.set_move_target(world_pos)
+						spawn_fx(starter_dino.move_target, Color(0.35, 0.98, 0.72), 28.0, true)
 	elif event is InputEventMouseMotion and cam:
 		if cam_dragging:
 			cam.position -= event.relative / cam.zoom.x
@@ -1244,7 +1262,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if rotate_overlay and rotate_overlay.visible:
 		return
 
-	if current_phase != GameData.Phase.PREP or modal_panel.visible:
+	if modal_panel.visible:
+		return
+
+	if current_phase == GameData.Phase.COMBAT:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and starter_dino:
+			starter_dino.set_move_target(get_global_mouse_position())
+			spawn_fx(starter_dino.move_target, Color(0.35, 0.98, 0.72), 28.0, true)
+		return
+
+	if current_phase != GameData.Phase.PREP:
 		return
 
 	if event is InputEventMouseMotion:

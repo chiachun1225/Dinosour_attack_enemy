@@ -16,6 +16,8 @@ var attack_cd: float = 0.65
 var attack_timer: float = 0.0
 
 var touch_move_vec: Vector2 = Vector2.ZERO
+var has_move_target: bool = false
+var move_target: Vector2 = Vector2.ZERO
 var is_resting: bool = false
 var rest_timer: float = 0.0
 const REST_DURATION: float = 5.0
@@ -45,12 +47,21 @@ func _ready() -> void:
 	add_child(sprite)
 	emit_signal("hp_changed", hp, max_hp)
 
+func set_move_target(world_pos: Vector2) -> void:
+	var iso_p: Vector2 = GameData.screen_to_iso(world_pos)
+	iso_p.x = clampf(iso_p.x, 0.15, float(GameData.GRID_SIZE - 1) - 0.15)
+	iso_p.y = clampf(iso_p.y, 0.15, float(GameData.GRID_SIZE - 1) - 0.15)
+	move_target = GameData.iso_to_screen(iso_p)
+	has_move_target = true
+	queue_redraw()
+
 func reset_for_prep(home_pos: Vector2) -> void:
 	position = home_pos + Vector2(0, 26)
 	hp = max_hp
 	is_resting = false
 	rest_timer = 0.0
 	touch_move_vec = Vector2.ZERO
+	has_move_target = false
 	modulate = Color.WHITE
 	if sprite:
 		sprite.frame = 0
@@ -85,9 +96,20 @@ func _process(delta: float) -> void:
 		move_vec.x += 1.0
 
 	if move_vec.length_squared() > 0.0:
+		has_move_target = false
 		move_vec = move_vec.normalized()
 		if absf(move_vec.x) > 0.05 and sprite:
 			sprite.flip_h = move_vec.x < 0.0
+	elif has_move_target:
+		var diff: Vector2 = move_target - position
+		if diff.length() <= 12.0:
+			has_move_target = false
+			queue_redraw()
+		else:
+			move_vec = diff.normalized()
+			if absf(move_vec.x) > 0.05 and sprite:
+				sprite.flip_h = move_vec.x < 0.0
+			queue_redraw()
 
 	var next_pos: Vector2 = position + move_vec * base_speed * delta
 	var iso_try_x: Vector2 = GameData.screen_to_iso(Vector2(next_pos.x, position.y))
@@ -136,6 +158,7 @@ func take_damage(amount: float, _attacker: Node = null) -> void:
 	emit_signal("hp_changed", hp, max_hp)
 	if hp <= 0.0:
 		is_resting = true
+		has_move_target = false
 		rest_timer = REST_DURATION
 		position = GameData.cell_to_world(GameData.CORE_CELL) + Vector2(0, 26)
 		modulate = Color(0.6, 0.6, 0.6, 0.55)
@@ -155,6 +178,12 @@ func _draw() -> void:
 	var ring_color := Color(0.25, 0.98, 0.72, 0.9) if not is_resting else Color(0.9, 0.3, 0.3, 0.75)
 	draw_arc(Vector2.ZERO, 40.0, 0.0, TAU, 24, ring_color, 4.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	if has_move_target and not is_resting:
+		var local_tgt := to_local(move_target)
+		draw_line(Vector2.ZERO, local_tgt, Color(0.35, 0.98, 0.72, 0.35), 2.5)
+		draw_arc(local_tgt, 18.0, 0.0, TAU, 20, Color(0.35, 0.98, 0.72, 0.9), 3.0)
+		draw_circle(local_tgt, 5.0, Color(0.65, 1.0, 0.82, 0.95))
 
 	var bar_w: float = 68.0
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0)
