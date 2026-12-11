@@ -79,6 +79,7 @@ var confirm_body: Label
 var zoom_box: VBoxContainer
 var dpad_panel: Control
 var dpad_dir_state: Dictionary = {"up": false, "down": false, "left": false, "right": false}
+var rotate_overlay: ColorRect
 
 func _ready() -> void:
 	randomize()
@@ -672,6 +673,60 @@ func _build_hud() -> void:
 	btn_zout.pressed.connect(func(): _adjust_zoom(-0.18))
 	zoom_box.add_child(btn_zout)
 
+	# --- STRICT LANDSCAPE OVERLAY (shown only when screen is portrait) ---
+	rotate_overlay = ColorRect.new()
+	rotate_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rotate_overlay.color = Color(0.04, 0.05, 0.06, 0.96)
+	rotate_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	rotate_overlay.visible = false
+	ui_root.add_child(rotate_overlay)
+
+	var rot_center := CenterContainer.new()
+	rot_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rot_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rotate_overlay.add_child(rot_center)
+
+	var rot_card := PanelContainer.new()
+	rot_card.custom_minimum_size = Vector2(560, 320)
+	var rot_sb := StyleBoxFlat.new()
+	rot_sb.bg_color = Color(0.08, 0.10, 0.11, 0.96)
+	rot_sb.border_color = Color(0.82, 0.70, 0.44, 0.90)
+	rot_sb.set_border_width_all(3)
+	rot_sb.set_corner_radius_all(18)
+	rot_sb.content_margin_left = 28
+	rot_sb.content_margin_right = 28
+	rot_sb.content_margin_top = 28
+	rot_sb.content_margin_bottom = 28
+	rot_card.add_theme_stylebox_override("panel", rot_sb)
+	rot_center.add_child(rot_card)
+
+	var rot_vbox := VBoxContainer.new()
+	rot_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	rot_vbox.add_theme_constant_override("separation", 16)
+	rot_card.add_child(rot_vbox)
+
+	var rot_icon := Label.new()
+	rot_icon.text = "↻"
+	rot_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rot_icon.add_theme_font_size_override("font_size", 72)
+	rot_icon.modulate = Color(0.95, 0.82, 0.46)
+	rot_vbox.add_child(rot_icon)
+
+	var rot_title := Label.new()
+	rot_title.text = "請將裝置轉為橫向遊玩"
+	rot_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rot_title.add_theme_font_size_override("font_size", 34)
+	rot_title.modulate = Color(0.98, 0.92, 0.76)
+	rot_vbox.add_child(rot_title)
+
+	var rot_desc := Label.new()
+	rot_desc.text = "《恐龍家園守衛戰》採用 2.5D 橫向戰術視野\n旋轉螢幕即可進入完整戰場與操作介面"
+	rot_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rot_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rot_desc.add_theme_font_size_override("font_size", 22)
+	rot_desc.modulate = Color(0.80, 0.86, 0.82)
+	rot_vbox.add_child(rot_desc)
+
 func _adjust_zoom(delta_z: float) -> void:
 	if cam == null:
 		return
@@ -727,6 +782,8 @@ func _apply_responsive_layout() -> void:
 
 	var vis: Vector2 = get_viewport().get_visible_rect().size
 	var is_portrait: bool = vis.y > vis.x
+	if rotate_overlay:
+		rotate_overlay.visible = is_portrait
 	var side_w: float = clampf(vis.x * 0.22, 260.0, 396.0)
 
 	if top_bar:
@@ -1122,6 +1179,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		cam.position -= event.relative / cam.zoom.x
 		cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
 		cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
+
+	if rotate_overlay and rotate_overlay.visible:
+		return
 
 	if current_phase != GameData.Phase.PREP or modal_panel.visible:
 		return
