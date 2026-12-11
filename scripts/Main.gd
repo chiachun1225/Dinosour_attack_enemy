@@ -166,7 +166,7 @@ func _populate_iso_ground() -> void:
 		if map_sprite.texture:
 			var tw: float = float(map_sprite.texture.get_width())
 			var th: float = float(map_sprite.texture.get_height())
-			var s: float = maxf(3200.0 / maxf(1.0, tw), 1800.0 / maxf(1.0, th))
+			var s: float = maxf(3600.0 / maxf(1.0, tw), 2700.0 / maxf(1.0, th))
 			map_sprite.scale = Vector2(s, s)
 	_generate_chokepoints_and_flow(biome)
 
