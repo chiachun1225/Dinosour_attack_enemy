@@ -17,7 +17,19 @@ const CORE_MAX_HP: float = 1000.0
 
 static var difficulty_mode: String = "normal"
 static var current_stage_idx: int = 0
-static var unlocked_stage_idx: int = 0
+static var unlocked_by_diff: Dictionary = {"normal": 0, "hard": 0}
+static var cleared_stages: Dictionary = {"normal": {}, "hard": {}}
+
+static func is_stage_unlocked(idx: int, mode: String = "") -> bool:
+	var m: String = difficulty_mode if mode == "" else mode
+	var st: Dictionary = STAGES[clampi(idx, 0, STAGES.size() - 1)]
+	if not bool(st.get("implemented", false)):
+		return false
+	return idx <= int(unlocked_by_diff.get(m, 0))
+
+static func is_stage_cleared(idx: int, mode: String) -> bool:
+	var d: Dictionary = cleared_stages.get(mode, {})
+	return bool(d.get(idx, false))
 
 const DIFFICULTIES: Dictionary = {
 	"normal": {
@@ -168,7 +180,7 @@ const DINOS: Dictionary = {
 		"sprite_path": "res://assets/sprites_anim/pteranodon_icon.png",
 		"sheet_path": "res://assets/sprites_anim/pteranodon_sheet.png",
 		"color": Color(0.78, 0.55, 0.85),
-		"max_hp": 260.0,
+		"max_hp": 125.0,
 		"attack": 28.0,
 		"attack_range": 480.0,
 		"attack_cd": 0.75,
@@ -258,7 +270,7 @@ const TOWERS: Dictionary = {
 		"desc_zh": "單體高頻精準狙擊，性價比高",
 		"wood": 30,
 		"ore": 10,
-		"max_hp": 220.0,
+		"max_hp": 110.0,
 		"damage": 22.0,
 		"range": 420.0,
 		"cooldown": 0.65,
@@ -273,7 +285,7 @@ const TOWERS: Dictionary = {
 		"desc_zh": "發射火箭彈造成大範圍爆炸傷害",
 		"wood": 40,
 		"ore": 35,
-		"max_hp": 260.0,
+		"max_hp": 125.0,
 		"damage": 52.0,
 		"range": 480.0,
 		"cooldown": 2.0,
@@ -288,7 +300,7 @@ const TOWERS: Dictionary = {
 		"desc_zh": "高耐久阻擋敵軍並彈刺傷害與減速",
 		"wood": 20,
 		"ore": 15,
-		"max_hp": 520.0,
+		"max_hp": 240.0,
 		"damage": 14.0,
 		"range": 105.0,
 		"cooldown": 0.8,
@@ -303,7 +315,7 @@ const TOWERS: Dictionary = {
 		"desc_zh": "派出無人機治療周圍友軍並提升攻速",
 		"wood": 25,
 		"ore": 30,
-		"max_hp": 240.0,
+		"max_hp": 115.0,
 		"damage": 18.0,
 		"range": 320.0,
 		"cooldown": 2.2,
@@ -369,6 +381,7 @@ const STAGES: Array = [
 		"map_path": "res://assets/maps/stage01_chenghuang.jpg",
 		"overworld_pos": Vector2(0.368, 0.503),
 		"core_cell": Vector2i(4, 11),
+		"core_cells": [Vector2i(4, 10), Vector2i(4, 11), Vector2i(4, 12), Vector2i(5, 10), Vector2i(5, 11)],
 		"solo_mode": true,
 		"implemented": true,
 		"recruit_dino": "dilophosaurus",
@@ -384,6 +397,7 @@ const STAGES: Array = [
 		"map_path": "res://assets/maps/stage02_eastgate.jpg",
 		"overworld_pos": Vector2(0.394, 0.543),
 		"core_cell": Vector2i(5, 11),
+		"core_cells": [Vector2i(4, 11), Vector2i(5, 10), Vector2i(5, 11), Vector2i(5, 12), Vector2i(6, 11)],
 		"solo_mode": false,
 		"implemented": true,
 		"recruit_dino": "pachycephalosaurus",
@@ -411,12 +425,36 @@ static func get_stage() -> Dictionary:
 static func get_core_cell() -> Vector2i:
 	return get_stage().get("core_cell", CORE_CELL)
 
+static func get_core_cells() -> Array[Vector2i]:
+	var raw: Array = get_stage().get("core_cells", [get_core_cell()])
+	var out: Array[Vector2i] = []
+	for c in raw:
+		if c is Vector2i:
+			out.append(c)
+	if out.is_empty():
+		out.append(get_core_cell())
+	return out
+
+static func get_nearest_core_world(from_pos: Vector2) -> Vector2:
+	var cells: Array[Vector2i] = get_core_cells()
+	var best_pos: Vector2 = cell_to_world(cells[0])
+	var best_d: float = from_pos.distance_squared_to(best_pos)
+	for i in range(1, cells.size()):
+		var p: Vector2 = cell_to_world(cells[i])
+		var d: float = from_pos.distance_squared_to(p)
+		if d < best_d:
+			best_d = d
+			best_pos = p
+	return best_pos
+
 static func get_spawn_cells() -> Array[Vector2i]:
 	return [Vector2i(20, 11), Vector2i(16, 20), Vector2i(8, 20)]
 
 static func is_walkable_cell(cell: Vector2i) -> bool:
 	if not is_valid_cell(cell):
 		return false
+	if get_core_cells().has(cell):
+		return true
 	# Road-only walkability (all sidewalks, shops, grass & walls are sealed!)
 	# Central crossroads + northwest temple gate approach
 	if cell.x >= 4 and cell.x <= 16 and cell.y >= 10 and cell.y <= 15:
@@ -433,7 +471,7 @@ static func is_walkable_cell(cell: Vector2i) -> bool:
 	return false
 
 static func is_buildable_cell(cell: Vector2i) -> bool:
-	if not is_walkable_cell(cell) or cell == get_core_cell():
+	if not is_walkable_cell(cell) or get_core_cells().has(cell):
 		return false
 	# Only the central crossroads plaza is buildable
 	return cell.x >= 7 and cell.x <= 13 and cell.y >= 11 and cell.y <= 15

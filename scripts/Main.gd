@@ -95,6 +95,8 @@ var overworld_play_btn: Button
 var overworld_norm_btn: Button
 var overworld_hard_btn: Button
 var overworld_selected_idx: int = 0
+var overworld_badges: Array[Label] = []
+var wave_end_pending: bool = false
 var rotate_overlay: ColorRect
 
 func _ready() -> void:
@@ -187,11 +189,13 @@ func _generate_chokepoints_and_flow(_biome: String) -> void:
 	obstacle_nodes.clear()
 	blocked_cells.clear()
 
-	# Road-only BFS flow field toward stage core_cell (sidewalks/buildings are sealed)
-	var core_c: Vector2i = GameData.get_core_cell()
+	# Road-only BFS flow field toward all homeland core cells (sidewalks/buildings are sealed)
+	var core_cells: Array[Vector2i] = GameData.get_core_cells()
 	flow_dist.clear()
-	var queue: Array[Vector2i] = [core_c]
-	flow_dist[core_c] = 0
+	var queue: Array[Vector2i] = []
+	for cc in core_cells:
+		flow_dist[cc] = 0
+		queue.append(cc)
 	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 	var head: int = 0
 	while head < queue.size():
@@ -210,7 +214,7 @@ func is_cell_blocked(cell: Vector2i) -> bool:
 func get_flow_next_pos(world_pos: Vector2) -> Vector2:
 	var cell: Vector2i = GameData.world_to_cell(world_pos)
 	if not GameData.is_valid_cell(cell):
-		return GameData.cell_to_world(GameData.get_core_cell())
+		return GameData.get_nearest_core_world(world_pos)
 	var best_cell: Vector2i = cell
 	var best_d: int = flow_dist.get(cell, 9999)
 	for dir in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
@@ -761,6 +765,7 @@ func _build_hud() -> void:
 	ov_top_hb.add_child(ov_title)
 
 	overworld_btns.clear()
+	overworld_badges.clear()
 	for i in range(GameData.STAGES.size()):
 		var st_d: Dictionary = GameData.STAGES[i]
 		var s_btn := Button.new()
@@ -772,6 +777,16 @@ func _build_hud() -> void:
 		s_btn.pressed.connect(func(): _on_overworld_node_pressed(idx))
 		overworld_overlay.add_child(s_btn)
 		overworld_btns.append(s_btn)
+
+		var badge := Label.new()
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.size = Vector2(92, 24)
+		badge.add_theme_font_size_override("font_size", 14)
+		badge.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.95))
+		badge.add_theme_constant_override("outline_size", 4)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		overworld_overlay.add_child(badge)
+		overworld_badges.append(badge)
 
 	var ov_bot := PanelContainer.new()
 	ov_bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -890,8 +905,10 @@ func _refresh_overworld() -> void:
 	for i in range(overworld_btns.size()):
 		var b := overworld_btns[i]
 		var st_d: Dictionary = GameData.STAGES[i]
-		var unlocked: bool = (i <= GameData.unlocked_stage_idx) and bool(st_d.get("implemented", false))
-		var cleared: bool = (i < GameData.unlocked_stage_idx)
+		var unlocked: bool = GameData.is_stage_unlocked(i, GameData.difficulty_mode)
+		var c_norm: bool = GameData.is_stage_cleared(i, "normal")
+		var c_hard: bool = GameData.is_stage_cleared(i, "hard")
+		var cleared_cur: bool = c_norm if GameData.difficulty_mode == "normal" else c_hard
 		var sb := StyleBoxFlat.new()
 		sb.set_corner_radius_all(32)
 		sb.set_border_width_all(3 if i == overworld_selected_idx else 2)
@@ -899,7 +916,7 @@ func _refresh_overworld() -> void:
 			sb.bg_color = Color(0.14, 0.42, 0.28, 0.96)
 			sb.border_color = Color(0.98, 0.85, 0.35, 1.0)
 		elif unlocked:
-			sb.bg_color = Color(0.10, 0.28, 0.22, 0.92) if not cleared else Color(0.12, 0.32, 0.38, 0.92)
+			sb.bg_color = Color(0.10, 0.28, 0.22, 0.92) if not cleared_cur else Color(0.12, 0.32, 0.38, 0.92)
 			sb.border_color = Color(0.45, 0.98, 0.68, 0.95)
 		else:
 			sb.bg_color = Color(0.12, 0.14, 0.15, 0.82)
@@ -908,6 +925,14 @@ func _refresh_overworld() -> void:
 		b.add_theme_stylebox_override("hover", sb)
 		b.add_theme_stylebox_override("pressed", sb)
 		b.modulate = Color.WHITE if unlocked else Color(0.65, 0.68, 0.70, 0.85)
+		if i < overworld_badges.size():
+			var badge := overworld_badges[i]
+			var parts: Array[String] = []
+			if c_norm: parts.append("簡✓")
+			if c_hard: parts.append("難✓")
+			badge.text = " ".join(parts)
+			badge.visible = not parts.is_empty()
+			badge.modulate = Color(1.0, 0.86, 0.35) if c_hard else Color(0.55, 1.0, 0.75)
 	_update_overworld_info()
 
 func _layout_overworld_nodes() -> void:
@@ -924,29 +949,33 @@ func _layout_overworld_nodes() -> void:
 		var p: Vector2 = GameData.STAGES[i]["overworld_pos"]
 		var b := overworld_btns[i]
 		b.position = Vector2(ox + p.x * img_w - b.size.x * 0.5, oy + p.y * img_h - b.size.y * 0.5)
+		if i < overworld_badges.size():
+			var badge := overworld_badges[i]
+			badge.position = Vector2(b.position.x + b.size.x * 0.5 - badge.size.x * 0.5, b.position.y + b.size.y + 2.0)
 
 func _on_overworld_node_pressed(idx: int) -> void:
 	play_sfx("ui_click", -2.0, 0.03)
-	if overworld_selected_idx == idx:
-		_launch_stage(idx)
-		return
 	overworld_selected_idx = idx
 	_refresh_overworld()
 
 func _update_overworld_info() -> void:
 	var st_d: Dictionary = GameData.STAGES[clampi(overworld_selected_idx, 0, GameData.STAGES.size() - 1)]
-	var unlocked: bool = (overworld_selected_idx <= GameData.unlocked_stage_idx) and bool(st_d.get("implemented", false))
-	var status_txt := "【已開放】" if unlocked else ("【敬請期待】" if not bool(st_d.get("implemented", false)) else "【需先通關前一關】")
+	var unlocked: bool = GameData.is_stage_unlocked(overworld_selected_idx, GameData.difficulty_mode)
+	var c_norm: bool = GameData.is_stage_cleared(overworld_selected_idx, "normal")
+	var c_hard: bool = GameData.is_stage_cleared(overworld_selected_idx, "hard")
+	var diff_str := "標準守衛" if GameData.difficulty_mode == "normal" else "末日生存（困難）"
+	var status_txt := "【已開放】" if unlocked else ("【敬請期待】" if not bool(st_d.get("implemented", false)) else ("【需先通關前一關（%s）】" % diff_str))
+	var clear_txt := ""
+	if bool(st_d.get("implemented", false)):
+		clear_txt = " ｜ 通關：%s %s" % ["簡單✓" if c_norm else "簡單○", "困難✓" if c_hard else "困難○"]
 	if overworld_info_lbl:
-		var diff_str := "標準守衛" if GameData.difficulty_mode == "normal" else "末日生存（困難）"
-		overworld_info_lbl.text = "第 %02d 關 · %s（%s）%s ｜ 難度：%s\n%s" % [int(st_d["num"]), st_d["name_zh"], st_d["area_zh"], status_txt, diff_str, st_d["desc_zh"]]
+		overworld_info_lbl.text = "第 %02d 關 · %s（%s）%s ｜ 難度：%s%s\n%s" % [int(st_d["num"]), st_d["name_zh"], st_d["area_zh"], status_txt, diff_str, clear_txt, st_d["desc_zh"]]
 	if overworld_play_btn:
 		overworld_play_btn.disabled = not unlocked
 		overworld_play_btn.text = "出擊第 %02d 關" % int(st_d["num"]) if unlocked else "尚未開放"
 
 func _launch_stage(idx: int) -> void:
-	var st_d: Dictionary = GameData.STAGES[clampi(idx, 0, GameData.STAGES.size() - 1)]
-	if idx > GameData.unlocked_stage_idx or not bool(st_d.get("implemented", false)):
+	if not GameData.is_stage_unlocked(idx, GameData.difficulty_mode):
 		play_sfx("demolish", -4.0, 0.0)
 		_update_overworld_info()
 		return
@@ -1177,6 +1206,7 @@ func _init_new_game() -> void:
 	core_hp = GameData.CORE_MAX_HP
 	recruited_dinos.clear()
 	selected_tool = ""
+	wave_end_pending = false
 	modal_panel.visible = false
 	game_speed = 1.0
 	Engine.time_scale = 1.0
@@ -1674,6 +1704,7 @@ func _begin_combat_wave_confirmed() -> void:
 	if current_phase != GameData.Phase.PREP:
 		return
 	confirm_panel.visible = false
+	wave_end_pending = false
 	current_phase = GameData.Phase.COMBAT
 	selected_tool = ""
 	hover_cell = Vector2i(-1, -1)
@@ -1753,7 +1784,7 @@ func _process(delta: float) -> void:
 			var r_type: String = resource_spawn_queue.pop_front()
 			_spawn_resource_node(r_type)
 
-	if enemies_remaining_to_spawn.is_empty() and active_enemies.is_empty():
+	if not wave_end_pending and enemies_remaining_to_spawn.is_empty() and active_enemies.is_empty():
 		_on_wave_cleared()
 
 func _spawn_enemy(info: Dictionary) -> void:
@@ -1774,7 +1805,7 @@ func _spawn_resource_node(res_type: String) -> void:
 	for x in range(GameData.GRID_SIZE):
 		for y in range(GameData.GRID_SIZE):
 			var c := Vector2i(x, y)
-			if GameData.is_walkable_cell(c) and not GameData.is_buildable_cell(c) and c != GameData.get_core_cell() and not is_cell_blocked(c):
+			if GameData.is_walkable_cell(c) and not GameData.is_buildable_cell(c) and not GameData.get_core_cells().has(c) and not is_cell_blocked(c):
 				candidates.append(c)
 	if candidates.is_empty():
 		return
@@ -1806,22 +1837,44 @@ func _on_tower_destroyed(cell: Vector2i) -> void:
 	placed_towers.erase(cell)
 
 func _on_wave_cleared() -> void:
-	for r in active_resources:
-		if is_instance_valid(r):
-			r.queue_free()
-	active_resources.clear()
+	if wave_end_pending:
+		return
+	wave_end_pending = true
 
 	var st: Dictionary = GameData.get_stage()
 	var waves: Array = st.get("waves", GameData.WAVES)
 	var wave: Dictionary = waves[clampi(current_round - 1, 0, waves.size() - 1)]
 	var boss_id: String = str(wave.get("boss", ""))
+	var is_final_wave: bool = (current_round >= waves.size())
 
-	if current_round >= waves.size():
+	if is_final_wave:
+		play_sfx("victory", 0.0, 0.0)
+		lbl_phase.text = "【★ 頭目擊破 · 家園守衛成功！ ★】"
+	else:
+		play_sfx("victory", -4.0, 0.12)
+		lbl_phase.text = "【★ 第 %d 波敵軍擊退！ ★】" % current_round
+
+	var pause_tw := create_tween()
+	pause_tw.set_ignore_time_scale(true)
+	pause_tw.tween_interval(1.2)
+	pause_tw.tween_callback(func(): _finalize_wave_cleared(st, waves, boss_id, is_final_wave))
+
+func _finalize_wave_cleared(st: Dictionary, waves: Array, boss_id: String, is_final_wave: bool) -> void:
+	wave_end_pending = false
+	for r in active_resources:
+		if is_instance_valid(r):
+			r.queue_free()
+	active_resources.clear()
+
+	if is_final_wave:
 		var recruit_id: String = str(st.get("recruit_dino", boss_id))
 		if recruit_id != "" and not recruited_dinos.has(recruit_id):
 			recruited_dinos.append(recruit_id)
-		GameData.unlocked_stage_idx = maxi(GameData.unlocked_stage_idx, GameData.current_stage_idx + 1)
-		play_sfx("victory", 0.0, 0.0)
+		var diff_k: String = GameData.difficulty_mode
+		if not GameData.cleared_stages.has(diff_k):
+			GameData.cleared_stages[diff_k] = {}
+		GameData.cleared_stages[diff_k][GameData.current_stage_idx] = true
+		GameData.unlocked_by_diff[diff_k] = maxi(int(GameData.unlocked_by_diff.get(diff_k, 0)), GameData.current_stage_idx + 1)
 		current_phase = GameData.Phase.VICTORY
 		if recruit_id != "" and GameData.DINOS.has(recruit_id):
 			var bd: Dictionary = GameData.DINOS[recruit_id]
@@ -1901,7 +1954,7 @@ func get_enemies_in_radius(pos: Vector2, radius: float) -> Array:
 	return out
 
 func find_enemy_target(enemy_pos: Vector2, _is_boss: bool) -> Dictionary:
-	var core_pos: Vector2 = GameData.cell_to_world(GameData.get_core_cell())
+	var core_pos: Vector2 = GameData.get_nearest_core_world(enemy_pos)
 	var best_node: Node = null
 	var best_pos: Vector2 = core_pos
 	var best_score: float = enemy_pos.distance_to(core_pos)
@@ -1927,7 +1980,7 @@ func find_enemy_target(enemy_pos: Vector2, _is_boss: bool) -> Dictionary:
 	for t in placed_towers.values():
 		if is_instance_valid(t) and t.hp > 0.0:
 			var td: float = enemy_pos.distance_to(t.position)
-			var aggro: float = 110.0 if t.tower_id == "barricade" else 78.0
+			var aggro: float = 120.0 if t.tower_id == "barricade" else 95.0
 			if td < aggro and td < best_score:
 				best_score = td
 				best_node = t
@@ -2033,17 +2086,11 @@ func _iso_diamond_points(center: Vector2) -> PackedVector2Array:
 	])
 
 func _draw_prep_overlay() -> void:
-	# Core defense marker (always visible)
-	var core_c: Vector2i = GameData.get_core_cell()
-	var core_w: Vector2 = GameData.cell_to_world(core_c)
-	var core_pts := _iso_diamond_points(core_w)
-	prep_overlay.draw_colored_polygon(core_pts, Color(0.25, 0.78, 1.0, 0.25))
-	prep_overlay.draw_polyline(PackedVector2Array([core_pts[0], core_pts[1], core_pts[2], core_pts[3], core_pts[0]]), Color(0.45, 0.92, 1.0, 0.95), 3.5)
-
 	# During COMBAT, keep map clean
 	if current_phase != GameData.Phase.PREP:
 		return
 
+	var core_cells: Array[Vector2i] = GameData.get_core_cells()
 	# Show walkable road lanes subtly + crisp green buildable crossroads
 	for x in range(GameData.GRID_SIZE):
 		for y in range(GameData.GRID_SIZE):
@@ -2052,7 +2099,7 @@ func _draw_prep_overlay() -> void:
 				var pts := _iso_diamond_points(GameData.cell_to_world(c))
 				prep_overlay.draw_colored_polygon(pts, Color(0.25, 0.85, 0.50, 0.14))
 				prep_overlay.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.45, 0.98, 0.65, 0.75), 2.0)
-			elif GameData.is_walkable_cell(c) and c != core_c:
+			elif GameData.is_walkable_cell(c) and not core_cells.has(c):
 				var pts := _iso_diamond_points(GameData.cell_to_world(c))
 				prep_overlay.draw_colored_polygon(pts, Color(0.95, 0.78, 0.35, 0.06))
 				prep_overlay.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.95, 0.78, 0.35, 0.28), 1.2)
