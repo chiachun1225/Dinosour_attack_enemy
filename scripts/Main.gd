@@ -1380,7 +1380,11 @@ func _init_new_game() -> void:
 	wood = int(diff["init_wood"])
 	ore = int(diff["init_ore"])
 	core_hp = GameData.CORE_MAX_HP
-	recruited_dinos.clear()
+	for i in range(GameData.STAGES.size()):
+		if GameData.is_stage_cleared(i, "normal") or GameData.is_stage_cleared(i, "hard"):
+			var rd: String = str(GameData.STAGES[i].get("recruit_dino", ""))
+			if rd != "" and GameData.DINOS.has(rd) and not recruited_dinos.has(rd):
+				recruited_dinos.append(rd)
 	selected_tool = ""
 	wave_end_pending = false
 	modal_panel.visible = false
