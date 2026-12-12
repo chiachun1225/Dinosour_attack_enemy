@@ -29,8 +29,9 @@ func setup(p_type: String, p_amount: int, p_lifetime: float, p_starter: Node2D) 
 func _ready() -> void:
 	sprite = Sprite2D.new()
 	var tex_path := "res://assets/sprites_25d/res_wood.png" if res_type == "wood" else "res://assets/sprites_25d/res_ore.png"
-	if ResourceLoader.exists(tex_path):
-		sprite.texture = load(tex_path)
+	var tex: Texture2D = GameData.get_tex(tex_path)
+	if tex != null:
+		sprite.texture = tex
 	sprite.scale = Vector2(1.08, 1.08)
 	sprite.position = Vector2(0, -20)
 	add_child(sprite)

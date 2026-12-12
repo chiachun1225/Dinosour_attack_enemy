@@ -109,6 +109,8 @@ var intro_body_lbl: RichTextLabel
 var intro_prev_btn: Button
 var intro_next_btn: Button
 var wave_end_pending: bool = false
+var warmup_queue: Array[String] = []
+var warmup_sprite: Sprite2D = null
 var rotate_overlay: ColorRect
 
 func _ready() -> void:
@@ -122,7 +124,27 @@ func _ready() -> void:
 	_build_hud()
 	_build_scene_layers()
 	_init_new_game()
+	_init_texture_warmup()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
+
+func _init_texture_warmup() -> void:
+	warmup_queue.clear()
+	for d in GameData.DINOS.values():
+		warmup_queue.append(str(d.get("sheet_path", "")))
+		warmup_queue.append(str(d.get("sprite_path", "")))
+	for t in GameData.TOWERS.values():
+		warmup_queue.append(str(t.get("sheet_path", "")))
+		warmup_queue.append(str(t.get("sprite_path", "")))
+	for st in GameData.STAGES:
+		if bool(st.get("implemented", false)):
+			warmup_queue.append(str(st.get("map_path", "")))
+	warmup_queue.append("res://assets/sprites_25d/res_wood.png")
+	warmup_queue.append("res://assets/sprites_25d/res_ore.png")
+	warmup_sprite = Sprite2D.new()
+	warmup_sprite.scale = Vector2(0.02, 0.02)
+	warmup_sprite.modulate = Color(1.0, 1.0, 1.0, 0.01)
+	warmup_sprite.position = Vector2(20, 20)
+	add_child(warmup_sprite)
 	_apply_responsive_layout()
 	_refresh_overworld()
 
@@ -1965,6 +1987,15 @@ func _begin_combat_wave_confirmed() -> void:
 		prep_overlay.queue_redraw()
 
 func _process(delta: float) -> void:
+	if not warmup_queue.is_empty():
+		var path: String = warmup_queue.pop_front()
+		var tex: Texture2D = GameData.get_tex(path)
+		if warmup_sprite and tex != null:
+			warmup_sprite.texture = tex
+	elif warmup_sprite != null:
+		warmup_sprite.queue_free()
+		warmup_sprite = null
+
 	if current_phase == GameData.Phase.PREP and cam and not modal_panel.visible:
 		var pan := Vector2.ZERO
 		if Input.is_action_pressed("move_up"): pan.y -= 1.0

@@ -35,8 +35,9 @@ func setup(p_tower_id: String, p_cell: Vector2i, p_main: Node) -> void:
 func _ready() -> void:
 	var data: Dictionary = GameData.TOWERS[tower_id]
 	sprite = Sprite2D.new()
-	if ResourceLoader.exists(data["sheet_path"]):
-		sprite.texture = load(data["sheet_path"])
+	var tex: Texture2D = GameData.get_tex(data["sheet_path"])
+	if tex != null:
+		sprite.texture = tex
 		sprite.hframes = 6
 		sprite.vframes = 1
 		sprite.frame = 0

@@ -20,6 +20,19 @@ static var difficulty_mode: String = "normal"
 static var current_stage_idx: int = 0
 static var unlocked_by_diff: Dictionary = {"normal": 0, "hard": 0}
 static var cleared_stages: Dictionary = {"normal": {}, "hard": {}}
+static var tex_cache: Dictionary = {}
+
+static func get_tex(path: String) -> Texture2D:
+	if path == "":
+		return null
+	if tex_cache.has(path):
+		return tex_cache[path]
+	if ResourceLoader.exists(path):
+		var t: Texture2D = load(path)
+		if t != null:
+			tex_cache[path] = t
+			return t
+	return null
 
 static func is_stage_unlocked(idx: int, mode: String = "") -> bool:
 	var m: String = difficulty_mode if mode == "" else mode
