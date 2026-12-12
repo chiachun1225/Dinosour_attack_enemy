@@ -95,7 +95,10 @@ var overworld_play_btn: Button
 var overworld_norm_btn: Button
 var overworld_hard_btn: Button
 var overworld_selected_idx: int = 0
-var overworld_badges: Array[Label] = []
+var overworld_sel_card: PanelContainer
+var overworld_sel_title: Label
+var overworld_sel_norm: Label
+var overworld_sel_hard: Label
 var wave_end_pending: bool = false
 var rotate_overlay: ColorRect
 
@@ -765,7 +768,6 @@ func _build_hud() -> void:
 	ov_top_hb.add_child(ov_title)
 
 	overworld_btns.clear()
-	overworld_badges.clear()
 	for i in range(GameData.STAGES.size()):
 		var st_d: Dictionary = GameData.STAGES[i]
 		var s_btn := Button.new()
@@ -778,15 +780,38 @@ func _build_hud() -> void:
 		overworld_overlay.add_child(s_btn)
 		overworld_btns.append(s_btn)
 
-		var badge := Label.new()
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		badge.size = Vector2(92, 24)
-		badge.add_theme_font_size_override("font_size", 14)
-		badge.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.95))
-		badge.add_theme_constant_override("outline_size", 4)
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		overworld_overlay.add_child(badge)
-		overworld_badges.append(badge)
+	overworld_sel_card = PanelContainer.new()
+	overworld_sel_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overworld_sel_card.custom_minimum_size = Vector2(180, 0)
+	var card_sb := StyleBoxFlat.new()
+	card_sb.bg_color = Color(0.06, 0.10, 0.12, 0.92)
+	card_sb.border_color = Color(0.95, 0.82, 0.38, 0.95)
+	card_sb.set_border_width_all(2)
+	card_sb.set_corner_radius_all(10)
+	card_sb.content_margin_left = 12.0
+	card_sb.content_margin_right = 12.0
+	card_sb.content_margin_top = 8.0
+	card_sb.content_margin_bottom = 8.0
+	overworld_sel_card.add_theme_stylebox_override("panel", card_sb)
+	overworld_overlay.add_child(overworld_sel_card)
+
+	var card_vb := VBoxContainer.new()
+	card_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_vb.add_theme_constant_override("separation", 3)
+	overworld_sel_card.add_child(card_vb)
+
+	overworld_sel_title = Label.new()
+	overworld_sel_title.add_theme_font_size_override("font_size", 17)
+	overworld_sel_title.modulate = Color(0.98, 0.90, 0.58)
+	card_vb.add_child(overworld_sel_title)
+
+	overworld_sel_norm = Label.new()
+	overworld_sel_norm.add_theme_font_size_override("font_size", 16)
+	card_vb.add_child(overworld_sel_norm)
+
+	overworld_sel_hard = Label.new()
+	overworld_sel_hard.add_theme_font_size_override("font_size", 16)
+	card_vb.add_child(overworld_sel_hard)
 
 	var ov_bot := PanelContainer.new()
 	ov_bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -904,7 +929,6 @@ func _refresh_overworld() -> void:
 			overworld_hard_btn.remove_theme_stylebox_override("pressed")
 	for i in range(overworld_btns.size()):
 		var b := overworld_btns[i]
-		var st_d: Dictionary = GameData.STAGES[i]
 		var unlocked: bool = GameData.is_stage_unlocked(i, GameData.difficulty_mode)
 		var c_norm: bool = GameData.is_stage_cleared(i, "normal")
 		var c_hard: bool = GameData.is_stage_cleared(i, "hard")
@@ -925,15 +949,8 @@ func _refresh_overworld() -> void:
 		b.add_theme_stylebox_override("hover", sb)
 		b.add_theme_stylebox_override("pressed", sb)
 		b.modulate = Color.WHITE if unlocked else Color(0.65, 0.68, 0.70, 0.85)
-		if i < overworld_badges.size():
-			var badge := overworld_badges[i]
-			var parts: Array[String] = []
-			if c_norm: parts.append("簡✓")
-			if c_hard: parts.append("難✓")
-			badge.text = " ".join(parts)
-			badge.visible = not parts.is_empty()
-			badge.modulate = Color(1.0, 0.86, 0.35) if c_hard else Color(0.55, 1.0, 0.75)
 	_update_overworld_info()
+	_layout_overworld_nodes()
 
 func _layout_overworld_nodes() -> void:
 	if overworld_btns.is_empty():
@@ -949,9 +966,14 @@ func _layout_overworld_nodes() -> void:
 		var p: Vector2 = GameData.STAGES[i]["overworld_pos"]
 		var b := overworld_btns[i]
 		b.position = Vector2(ox + p.x * img_w - b.size.x * 0.5, oy + p.y * img_h - b.size.y * 0.5)
-		if i < overworld_badges.size():
-			var badge := overworld_badges[i]
-			badge.position = Vector2(b.position.x + b.size.x * 0.5 - badge.size.x * 0.5, b.position.y + b.size.y + 2.0)
+	if overworld_sel_card and overworld_selected_idx >= 0 and overworld_selected_idx < overworld_btns.size():
+		var sel_b := overworld_btns[overworld_selected_idx]
+		var card_sz := overworld_sel_card.get_combined_minimum_size()
+		var cx: float = sel_b.position.x + sel_b.size.x + 12.0
+		if cx + card_sz.x > vis.x - 24.0:
+			cx = sel_b.position.x - card_sz.x - 12.0
+		var cy: float = clampf(sel_b.position.y + sel_b.size.y * 0.5 - card_sz.y * 0.5, 84.0, vis.y - 140.0 - card_sz.y)
+		overworld_sel_card.position = Vector2(cx, cy)
 
 func _on_overworld_node_pressed(idx: int) -> void:
 	play_sfx("ui_click", -2.0, 0.03)
@@ -961,13 +983,28 @@ func _on_overworld_node_pressed(idx: int) -> void:
 func _update_overworld_info() -> void:
 	var st_d: Dictionary = GameData.STAGES[clampi(overworld_selected_idx, 0, GameData.STAGES.size() - 1)]
 	var unlocked: bool = GameData.is_stage_unlocked(overworld_selected_idx, GameData.difficulty_mode)
+	var impl: bool = bool(st_d.get("implemented", false))
 	var c_norm: bool = GameData.is_stage_cleared(overworld_selected_idx, "normal")
 	var c_hard: bool = GameData.is_stage_cleared(overworld_selected_idx, "hard")
 	var diff_str := "標準守衛" if GameData.difficulty_mode == "normal" else "末日生存（困難）"
-	var status_txt := "【已開放】" if unlocked else ("【敬請期待】" if not bool(st_d.get("implemented", false)) else ("【需先通關前一關（%s）】" % diff_str))
+	var status_txt := "【已開放】" if unlocked else ("【敬請期待】" if not impl else ("【需先通關前一關（%s）】" % diff_str))
 	var clear_txt := ""
-	if bool(st_d.get("implemented", false)):
-		clear_txt = " ｜ 通關：%s %s" % ["簡單✓" if c_norm else "簡單○", "困難✓" if c_hard else "困難○"]
+	if impl:
+		clear_txt = " ｜ 戰績：%s · %s" % ["簡單已破" if c_norm else "簡單未破", "困難已破" if c_hard else "困難未破"]
+	if overworld_sel_card:
+		overworld_sel_title.text = "第 %02d 關戰績" % int(st_d["num"])
+		if impl:
+			overworld_sel_norm.visible = true
+			overworld_sel_hard.visible = true
+			overworld_sel_norm.text = "簡單：%s" % ("已通關" if c_norm else "未通關")
+			overworld_sel_norm.modulate = Color(0.48, 1.0, 0.68) if c_norm else Color(0.70, 0.74, 0.76)
+			overworld_sel_hard.text = "困難：%s" % ("已通關" if c_hard else "未通關")
+			overworld_sel_hard.modulate = Color(1.0, 0.82, 0.35) if c_hard else Color(0.70, 0.74, 0.76)
+		else:
+			overworld_sel_norm.visible = true
+			overworld_sel_hard.visible = false
+			overworld_sel_norm.text = "尚未開放"
+			overworld_sel_norm.modulate = Color(0.68, 0.70, 0.72)
 	if overworld_info_lbl:
 		overworld_info_lbl.text = "第 %02d 關 · %s（%s）%s ｜ 難度：%s%s\n%s" % [int(st_d["num"]), st_d["name_zh"], st_d["area_zh"], status_txt, diff_str, clear_txt, st_d["desc_zh"]]
 	if overworld_play_btn:
