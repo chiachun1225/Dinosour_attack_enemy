@@ -1,0 +1,41 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/vfx/VFX_Effect.gd" id="1_script"]
+[ext_resource type="Shader" path="res://shaders/vfx/VFX_HotCore_Tint.gdshader" id="2_shader"]
+[ext_resource type="Texture2D" path="res://assets/vfx_textures/VFX_Arrow_Bolt_Sheet.png" id="3_sheet"]
+[ext_resource type="Texture2D" path="res://assets/vfx_textures/VFX_Spark_Dot.png" id="4_part_tex"]
+[ext_resource type="Material" path="res://resources/vfx_materials/VFX_Arrow_Trail_Mat.tres" id="5_part_mat"]
+[ext_resource type="AudioStream" path="res://assets/vfx_audio/VFX_Magic_Arrow.wav" id="6_sfx"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_core"]
+shader = ExtResource("2_shader")
+shader_parameter/core_whiteness = 0.72
+shader_parameter/glow_boost = 1.35
+
+[node name="VFX_Projectile_FlameArrow" type="Node2D"]
+script = ExtResource("1_script")
+effect_id = "VFX_Projectile_FlameArrow"
+duration = 0.36
+base_radius = 48.0
+default_tint = Color(1, 0.37, 0.12, 1)
+
+[node name="MainSprite" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_core")
+position = Vector2(0, -20)
+scale = Vector2(1.2, 1.2)
+texture = ExtResource("3_sheet")
+hframes = 6
+
+[node name="Particles" type="GPUParticles2D" parent="."]
+position = Vector2(0, -20)
+emitting = false
+amount = 12
+texture = ExtResource("4_part_tex")
+lifetime = 0.32
+one_shot = true
+explosiveness = 0.88
+process_material = ExtResource("5_part_mat")
+
+[node name="SfxPlayer" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("6_sfx")
+volume_db = -6.0

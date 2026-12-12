@@ -1,0 +1,21 @@
+[gd_resource type="ParticleProcessMaterial" load_steps=3 format=3]
+
+[sub_resource type="Gradient" id="Gradient_sink"]
+offsets = PackedFloat32Array(0, 0.25, 0.85, 1)
+colors = PackedColorArray(1, 1, 1, 0.3, 1, 1, 1, 0.9, 1, 1, 1, 0.7, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_sink"]
+gradient = SubResource("Gradient_sink")
+
+[resource]
+particle_flag_disable_z = true
+emission_shape = 2
+emission_sphere_radius = 30.0
+direction = Vector3(0, 1, 0)
+spread = 25.0
+initial_velocity_min = 25.0
+initial_velocity_max = 55.0
+gravity = Vector3(0, 65, 0)
+scale_min = 0.24
+scale_max = 0.48
+color_ramp = SubResource("GradientTexture1D_sink")

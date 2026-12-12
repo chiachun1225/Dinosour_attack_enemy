@@ -9,6 +9,7 @@ signal finished(effect: Node2D)
 @export var effect_id: String = "VFX_Hit_Spark"
 @export var duration: float = 0.34
 @export var base_radius: float = 48.0
+@export var default_tint: Color = Color.WHITE
 @export var random_rotation: bool = false
 @export var isometric_ring_squash: float = 0.55
 
@@ -18,6 +19,7 @@ var is_playing: bool = false
 
 @onready var main_sprite: Sprite2D = get_node_or_null("MainSprite")
 @onready var ring_sprite: Sprite2D = get_node_or_null("RingSprite")
+@onready var dome_sprite: Sprite2D = get_node_or_null("DomeSprite")
 @onready var particles: GPUParticles2D = get_node_or_null("Particles")
 @onready var audio_player: AudioStreamPlayer = get_node_or_null("SfxPlayer")
 
@@ -28,6 +30,10 @@ func _bind_nodes() -> void:
 		ring_sprite = get_node_or_null("RingSprite")
 		if ring_sprite and ring_sprite.material is ShaderMaterial:
 			ring_sprite.material = ring_sprite.material.duplicate()
+	if dome_sprite == null:
+		dome_sprite = get_node_or_null("DomeSprite")
+		if dome_sprite and dome_sprite.material is ShaderMaterial:
+			dome_sprite.material = dome_sprite.material.duplicate()
 	if particles == null:
 		particles = get_node_or_null("Particles")
 	if audio_player == null:
@@ -38,12 +44,12 @@ func _ready() -> void:
 	if not is_playing:
 		set_process(false)
 
-func play_effect(tint: Color = Color.WHITE, target_radius: float = -1.0, play_sound: bool = false) -> void:
+func play_effect(tint: Color = Color(-1.0, -1.0, -1.0, -1.0), target_radius: float = -1.0, play_sound: bool = false) -> void:
 	_bind_nodes()
 	elapsed = 0.0
 	is_playing = true
 	visible = true
-	modulate = tint
+	modulate = default_tint if tint.a < 0.0 else tint
 
 	var rad: float = target_radius if target_radius > 0.0 else base_radius
 	var s: float = clampf(rad / maxf(1.0, base_radius), 0.38, 3.6)
@@ -58,6 +64,9 @@ func play_effect(tint: Color = Color.WHITE, target_radius: float = -1.0, play_so
 		ring_sprite.scale = Vector2(1.0, isometric_ring_squash)
 		if ring_sprite.material is ShaderMaterial:
 			(ring_sprite.material as ShaderMaterial).set_shader_parameter("progress", 0.0)
+
+	if dome_sprite and dome_sprite.material is ShaderMaterial:
+		(dome_sprite.material as ShaderMaterial).set_shader_parameter("progress", 0.0)
 
 	if particles:
 		particles.emitting = false
@@ -88,6 +97,9 @@ func _process(delta: float) -> void:
 
 	if ring_sprite and ring_sprite.material is ShaderMaterial:
 		(ring_sprite.material as ShaderMaterial).set_shader_parameter("progress", t)
+
+	if dome_sprite and dome_sprite.material is ShaderMaterial:
+		(dome_sprite.material as ShaderMaterial).set_shader_parameter("progress", t)
 
 	if elapsed >= duration:
 		is_playing = false
