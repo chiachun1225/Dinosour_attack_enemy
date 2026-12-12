@@ -1392,8 +1392,9 @@ func _init_new_game() -> void:
 	wood = int(diff["init_wood"])
 	ore = int(diff["init_ore"])
 	core_hp = GameData.CORE_MAX_HP
+	recruited_dinos.clear()
 	for i in range(GameData.STAGES.size()):
-		if GameData.is_stage_cleared(i, "normal") or GameData.is_stage_cleared(i, "hard"):
+		if GameData.is_stage_cleared(i, GameData.difficulty_mode):
 			var rd: String = str(GameData.STAGES[i].get("recruit_dino", ""))
 			if rd != "" and GameData.DINOS.has(rd) and not recruited_dinos.has(rd):
 				recruited_dinos.append(rd)
@@ -1897,14 +1898,16 @@ func _handle_cell_right_click(cell: Vector2i) -> void:
 func _start_combat_wave() -> void:
 	if current_phase != GameData.Phase.PREP:
 		return
-	var unplaced_names: Array[String] = []
-	for did in recruited_dinos:
-		if not _is_dino_placed(did):
-			unplaced_names.append(GameData.DINOS[did]["name_zh"])
-	if not unplaced_names.is_empty():
-		confirm_body.text = "以下已收編的恐龍尚未佈陣上場：\n【%s】\n\n確定不佈陣就直接開始第 %d 波戰鬥嗎？" % ["、".join(unplaced_names), current_round]
-		confirm_panel.visible = true
-		return
+	var is_solo: bool = bool(GameData.get_stage().get("solo_mode", false))
+	if not is_solo and placed_dinos.size() < GameData.MAX_DEPLOYED_DINOS:
+		var unplaced_names: Array[String] = []
+		for did in recruited_dinos:
+			if not _is_dino_placed(did):
+				unplaced_names.append(GameData.DINOS[did]["name_zh"])
+		if not unplaced_names.is_empty():
+			confirm_body.text = "以下已收編的恐龍尚未佈陣上場：\n【%s】\n\n確定不佈陣就直接開始第 %d 波戰鬥嗎？" % ["、".join(unplaced_names), current_round]
+			confirm_panel.visible = true
+			return
 	_begin_combat_wave_confirmed()
 
 func _begin_combat_wave_confirmed() -> void:
