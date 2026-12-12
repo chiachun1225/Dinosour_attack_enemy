@@ -99,6 +99,13 @@ var overworld_sel_card: PanelContainer
 var overworld_sel_title: Label
 var overworld_sel_norm: Label
 var overworld_sel_hard: Label
+var intro_overlay: ColorRect
+var intro_page: int = 0
+var intro_page_lbl: Label
+var intro_title_lbl: Label
+var intro_body_lbl: RichTextLabel
+var intro_prev_btn: Button
+var intro_next_btn: Button
 var wave_end_pending: bool = false
 var rotate_overlay: ColorRect
 
@@ -767,6 +774,16 @@ func _build_hud() -> void:
 	ov_title.modulate = Color(0.98, 0.90, 0.62)
 	ov_top_hb.add_child(ov_title)
 
+	var ov_intro_btn := Button.new()
+	ov_intro_btn.text = "遊戲介紹"
+	ov_intro_btn.custom_minimum_size = Vector2(120, 44)
+	ov_intro_btn.add_theme_font_size_override("font_size", 18)
+	ov_intro_btn.pressed.connect(func():
+		play_sfx("ui_click", -2.0, 0.03)
+		_show_intro(0)
+	)
+	ov_top_hb.add_child(ov_intro_btn)
+
 	overworld_btns.clear()
 	for i in range(GameData.STAGES.size()):
 		var st_d: Dictionary = GameData.STAGES[i]
@@ -852,6 +869,84 @@ func _build_hud() -> void:
 	overworld_play_btn.pressed.connect(func(): _launch_stage(overworld_selected_idx))
 	ov_bot_hb.add_child(overworld_play_btn)
 
+	# --- 2-PAGE INTRO OVERLAY (Game Background -> How to Play) ---
+	intro_overlay = ColorRect.new()
+	intro_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	intro_overlay.color = Color(0.02, 0.04, 0.05, 0.86)
+	intro_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	intro_overlay.visible = true
+	ui_root.add_child(intro_overlay)
+
+	var intro_center := CenterContainer.new()
+	intro_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	intro_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intro_overlay.add_child(intro_center)
+
+	var intro_card := PanelContainer.new()
+	intro_card.custom_minimum_size = Vector2(920, 520)
+	var intro_sb := StyleBoxFlat.new()
+	intro_sb.bg_color = Color(0.06, 0.09, 0.11, 0.96)
+	intro_sb.border_color = Color(0.88, 0.72, 0.38, 0.95)
+	intro_sb.set_border_width_all(3)
+	intro_sb.set_corner_radius_all(18)
+	intro_sb.content_margin_left = 34.0
+	intro_sb.content_margin_right = 34.0
+	intro_sb.content_margin_top = 26.0
+	intro_sb.content_margin_bottom = 26.0
+	intro_card.add_theme_stylebox_override("panel", intro_sb)
+	intro_center.add_child(intro_card)
+
+	var intro_vb := VBoxContainer.new()
+	intro_vb.add_theme_constant_override("separation", 18)
+	intro_card.add_child(intro_vb)
+
+	var intro_hdr := HBoxContainer.new()
+	intro_hdr.add_theme_constant_override("separation", 16)
+	intro_vb.add_child(intro_hdr)
+
+	intro_title_lbl = Label.new()
+	intro_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	intro_title_lbl.add_theme_font_size_override("font_size", 32)
+	intro_title_lbl.modulate = Color(0.98, 0.88, 0.52)
+	intro_hdr.add_child(intro_title_lbl)
+
+	intro_page_lbl = Label.new()
+	intro_page_lbl.add_theme_font_size_override("font_size", 22)
+	intro_page_lbl.modulate = Color(0.65, 0.92, 0.78)
+	intro_hdr.add_child(intro_page_lbl)
+
+	intro_body_lbl = RichTextLabel.new()
+	intro_body_lbl.bbcode_enabled = true
+	intro_body_lbl.fit_content = false
+	intro_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	intro_body_lbl.add_theme_font_size_override("normal_font_size", 23)
+	intro_body_lbl.add_theme_font_size_override("bold_font_size", 24)
+	intro_body_lbl.add_theme_constant_override("line_separation", 8)
+	intro_vb.add_child(intro_body_lbl)
+
+	var intro_btns_hb := HBoxContainer.new()
+	intro_btns_hb.add_theme_constant_override("separation", 16)
+	intro_vb.add_child(intro_btns_hb)
+
+	intro_prev_btn = Button.new()
+	intro_prev_btn.custom_minimum_size = Vector2(210, 62)
+	intro_prev_btn.add_theme_font_size_override("font_size", 22)
+	intro_prev_btn.pressed.connect(_on_intro_prev_pressed)
+	intro_btns_hb.add_child(intro_prev_btn)
+
+	var intro_spacer := Control.new()
+	intro_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	intro_btns_hb.add_child(intro_spacer)
+
+	intro_next_btn = Button.new()
+	intro_next_btn.custom_minimum_size = Vector2(280, 62)
+	intro_next_btn.add_theme_font_size_override("font_size", 24)
+	intro_next_btn.modulate = Color(0.55, 1.0, 0.72)
+	intro_next_btn.pressed.connect(_on_intro_next_pressed)
+	intro_btns_hb.add_child(intro_next_btn)
+
+	_show_intro(0)
+
 	# --- STRICT LANDSCAPE OVERLAY (shown only when screen is portrait) ---
 	rotate_overlay = ColorRect.new()
 	rotate_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -905,6 +1000,50 @@ func _build_hud() -> void:
 	rot_desc.add_theme_font_size_override("font_size", 22)
 	rot_desc.modulate = Color(0.80, 0.86, 0.82)
 	rot_vbox.add_child(rot_desc)
+
+func _show_intro(page: int) -> void:
+	intro_page = clampi(page, 0, 1)
+	if intro_overlay:
+		intro_overlay.visible = true
+	if intro_page_lbl:
+		intro_page_lbl.text = "第 %d / 2 頁" % (intro_page + 1)
+	if intro_page == 0:
+		intro_title_lbl.text = "恐龍家園守衛戰 · 世界觀背景"
+		intro_body_lbl.text = "[color=#F5DF9A][b]人類隱退，恐龍重掌大新竹！[/b][/color]\n\n" + \
+			"在未知劇變之後，人類文明在新竹留下一座座長滿青苔的廢墟遺跡——\n" + \
+			"從都城隍廟、東門迎曦門、新竹火車站，一路延伸到竹科廠區與南寮漁港，\n" + \
+			"如今皆已成為恐龍重新掌權的棲息領地。\n\n" + \
+			"你是少數與龍族締結羈絆的[color=#78F5B4][b]「恐龍馴獸師」[/b][/color]，\n" + \
+			"帶著最初夥伴迅猛龍[color=#78F5B4][b]「阿泰」[/b][/color]，利用竹科殘骸鍛造防禦工事、收服各地頭目夥伴，\n" + \
+			"一步步守住這片屬於你們的 12 座新竹家園！"
+		intro_prev_btn.text = "跳過介紹"
+		intro_next_btn.text = "下一頁：遊戲玩法"
+	else:
+		intro_title_lbl.text = "恐龍家園守衛戰 · 遊戲玩法"
+		intro_body_lbl.text = "[color=#F5DF9A][b]1. 備戰佈陣[/b][/color]\n" + \
+			"    點選左側「遺跡防禦工事」與右側「新竹龍族軍團」夥伴，在中央綠色棋格佈陣（右鍵可全額退還拆除），完成後按左下角「吹響號角」開戰。\n\n" + \
+			"[color=#F5DF9A][b]2. 戰場指揮與搶收素材[/b][/color]\n" + \
+			"    戰鬥中直接[color=#78F5B4][b]點擊地面[/b][/color]即可指揮迅猛龍「阿泰」移動；記得派阿泰衝向路口撿取掉落的[color=#78F5B4][b]木材與礦石[/b][/color]，沒撿到就會消失！\n\n" + \
+			"[color=#F5DF9A][b]3. 收編頭目與雙難度挑戰[/b][/color]\n" + \
+			"    擊退每關全部波次與頭目即可將牠收編入隊；在大新竹地圖可自由切換「標準守衛」與「末日生存（困難）」，雙難度獨立紀錄戰績與解鎖進度！"
+		intro_prev_btn.text = "上一頁：遊戲背景"
+		intro_next_btn.text = "開始遊戲（進入地圖）"
+
+func _on_intro_prev_pressed() -> void:
+	play_sfx("ui_click", -2.0, 0.03)
+	if intro_page == 0:
+		if intro_overlay:
+			intro_overlay.visible = false
+	else:
+		_show_intro(0)
+
+func _on_intro_next_pressed() -> void:
+	play_sfx("ui_click", -2.0, 0.03)
+	if intro_page == 0:
+		_show_intro(1)
+	else:
+		if intro_overlay:
+			intro_overlay.visible = false
 
 func _set_overworld_difficulty(mode: String) -> void:
 	GameData.difficulty_mode = mode
