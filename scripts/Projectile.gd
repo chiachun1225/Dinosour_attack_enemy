@@ -42,7 +42,8 @@ func _process(delta: float) -> void:
 
 	if t >= 1.0:
 		if on_hit.is_valid():
-			on_hit.call(target_pos, target_node)
+			var valid_target: Node2D = target_node if (target_node != null and is_instance_valid(target_node)) else null
+			on_hit.call(target_pos, valid_target)
 		queue_free()
 
 func _draw() -> void:

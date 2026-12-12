@@ -75,6 +75,7 @@ var left_panel: PanelContainer
 var right_panel: PanelContainer
 var hint_panel: PanelContainer
 var modal_panel: PanelContainer
+var modal_unlock_time: int = 0
 var modal_portrait: TextureRect
 var modal_title: Label
 var modal_body: Label
@@ -1524,7 +1525,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				left_mouse_down = false
 				press_dragged = false
 				if should_click and not (rotate_overlay and rotate_overlay.visible) and not (overworld_overlay and overworld_overlay.visible) and not modal_panel.visible:
-					var world_pos := get_global_mouse_position()
+					var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * event.position
 					if current_phase == GameData.Phase.PREP:
 						var is_demolish: bool = (selected_tool == "sell")
 						var cell := _find_demolish_target_cell(world_pos) if is_demolish else GameData.world_to_cell(world_pos)
@@ -1834,6 +1835,7 @@ func _on_wave_cleared() -> void:
 			modal_title.text = "第 %02d 關守衛成功！" % int(st["num"])
 			modal_body.text = "成功守住【%s】！" % st["name_zh"]
 		modal_btn.text = "返回大新竹地圖（挑戰下一關）"
+		modal_unlock_time = Time.get_ticks_msec() + 450
 		modal_panel.visible = true
 	else:
 		current_phase = GameData.Phase.PREP
@@ -1841,11 +1843,14 @@ func _on_wave_cleared() -> void:
 		modal_title.text = "第 %d / %d 波守衛成功！" % [current_round, waves.size()]
 		modal_body.text = "成功擋下本波敵軍！\n若戰場仍有破損可整頓防線，準備迎接下一波攻勢。"
 		modal_btn.text = "整頓防線 · 進入第 %d 波備戰" % (current_round + 1)
+		modal_unlock_time = Time.get_ticks_msec() + 450
 		modal_panel.visible = true
 		current_round += 1
 		_enter_prep_phase()
 
 func _on_modal_btn_pressed() -> void:
+	if Time.get_ticks_msec() < modal_unlock_time:
+		return
 	modal_panel.visible = false
 	if current_phase == GameData.Phase.VICTORY or current_phase == GameData.Phase.DEFEAT:
 		if overworld_overlay:
@@ -1867,6 +1872,7 @@ func damage_core(amount: float) -> void:
 		modal_title.text = "新竹龍巢防線失守..."
 		modal_body.text = "龍巢核心在第 %d 波攻勢下崩塌了。\n重新規劃竹科遺跡工事與恐龍防線，再次守衛家園吧！" % current_round
 		modal_btn.text = "重整旗鼓（重新開始）"
+		modal_unlock_time = Time.get_ticks_msec() + 450
 		modal_panel.visible = true
 
 func heal_core(amount: float) -> void:
