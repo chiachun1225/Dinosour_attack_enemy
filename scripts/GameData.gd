@@ -14,6 +14,7 @@ const ISO_ORIGIN: Vector2 = Vector2(1280.0, 200.0)
 const INITIAL_WOOD: int = 130
 const INITIAL_ORE: int = 80
 const CORE_MAX_HP: float = 1000.0
+const MAX_DEPLOYED_DINOS: int = 3
 
 static var difficulty_mode: String = "normal"
 static var current_stage_idx: int = 0

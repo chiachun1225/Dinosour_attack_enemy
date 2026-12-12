@@ -1021,11 +1021,11 @@ func _show_intro(page: int) -> void:
 	else:
 		intro_title_lbl.text = "恐龍家園守衛戰 · 遊戲玩法"
 		intro_body_lbl.text = "[color=#F5DF9A][b]1. 備戰佈陣[/b][/color]\n" + \
-			"    點選左側「遺跡防禦工事」與右側「新竹龍族軍團」夥伴，在中央綠色棋格佈陣（右鍵可全額退還拆除），完成後按左下角「吹響號角」開戰。\n\n" + \
+			"    點選左側「遺跡防禦工事」與右側「新竹龍族軍團」夥伴，在中央綠色棋格佈陣（可用左側「拆除工事」按鈕調整陣型），完成後按左下角「吹響號角」開戰。\n\n" + \
 			"[color=#F5DF9A][b]2. 戰場指揮與搶收素材[/b][/color]\n" + \
 			"    戰鬥中直接[color=#78F5B4][b]點擊地面[/b][/color]即可指揮迅猛龍「阿泰」移動；記得派阿泰衝向路口撿取掉落的[color=#78F5B4][b]木材與礦石[/b][/color]，沒撿到就會消失！\n\n" + \
 			"[color=#F5DF9A][b]3. 收編頭目與雙難度挑戰[/b][/color]\n" + \
-			"    擊退每關全部波次與頭目即可將牠收編入隊；在大新竹地圖可自由切換「標準守衛」與「末日生存（困難）」，雙難度獨立紀錄戰績與解鎖進度！"
+			"    擊退每關全部波次與頭目即可將牠收編入隊（每關最多可派 3 隻夥伴恐龍同時助陣）；在大新竹地圖可自由切換「標準守衛」與「末日生存（困難）」，雙難度獨立紀錄戰績與解鎖進度！"
 		intro_prev_btn.text = "上一頁：遊戲背景"
 		intro_next_btn.text = "開始遊戲（進入地圖）"
 
@@ -1602,6 +1602,12 @@ func _rebuild_dino_buttons() -> void:
 		dino_list_vbox.add_child(solo_lbl)
 		return
 
+	var cap_lbl := Label.new()
+	cap_lbl.text = "助陣上限：已部署 %d / %d 隻" % [placed_dinos.size(), GameData.MAX_DEPLOYED_DINOS]
+	cap_lbl.add_theme_font_size_override("font_size", 18)
+	cap_lbl.modulate = Color(1.0, 0.72, 0.38) if placed_dinos.size() >= GameData.MAX_DEPLOYED_DINOS else Color(0.68, 0.92, 0.82)
+	dino_list_vbox.add_child(cap_lbl)
+
 	for did in recruited_dinos:
 		var dd: Dictionary = GameData.DINOS[did]
 		var is_placed := _is_dino_placed(did)
@@ -1834,6 +1840,15 @@ func _handle_cell_left_click(cell: Vector2i) -> void:
 		if placed_towers.has(cell) or placed_dinos.has(cell):
 			return
 		var did := selected_tool.substr(5)
+		var already_placed := false
+		for old_cell in placed_dinos.keys():
+			if placed_dinos[old_cell].dino_id == did:
+				already_placed = true
+				break
+		if not already_placed and placed_dinos.size() >= GameData.MAX_DEPLOYED_DINOS:
+			lbl_hint.text = "每關最多只能派 %d 隻恐龍助陣！請先使用「拆除工事」收回一隻" % GameData.MAX_DEPLOYED_DINOS
+			play_sfx("demolish", -4.0, 0.0)
+			return
 		for old_cell in placed_dinos.keys():
 			if placed_dinos[old_cell].dino_id == did:
 				placed_dinos[old_cell].queue_free()
