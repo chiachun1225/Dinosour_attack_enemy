@@ -751,12 +751,20 @@ func _build_hud() -> void:
 	overworld_overlay.visible = true
 	ui_root.add_child(overworld_overlay)
 
+	var ov_bg := ColorRect.new()
+	ov_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov_bg.color = Color(0.02, 0.03, 0.04, 1.0)
+	ov_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overworld_overlay.add_child(ov_bg)
+
 	overworld_map_rect = TextureRect.new()
 	overworld_map_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overworld_map_rect.offset_top = 80.0
+	overworld_map_rect.offset_bottom = -132.0
 	if ResourceLoader.exists("res://assets/maps/overworld_12.jpg"):
 		overworld_map_rect.texture = load("res://assets/maps/overworld_12.jpg")
 	overworld_map_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	overworld_map_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	overworld_map_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	overworld_map_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overworld_overlay.add_child(overworld_map_rect)
 
@@ -1095,12 +1103,16 @@ func _layout_overworld_nodes() -> void:
 	if overworld_btns.is_empty():
 		return
 	var vis: Vector2 = get_viewport().get_visible_rect().size
+	var top_pad: float = 80.0
+	var bot_pad: float = 132.0
+	var avail_w: float = vis.x
+	var avail_h: float = maxf(100.0, vis.y - top_pad - bot_pad)
 	var tex_aspect: float = 16.0 / 9.0
-	var vis_aspect: float = vis.x / maxf(1.0, vis.y)
-	var img_w: float = vis.x if vis_aspect >= tex_aspect else vis.y * tex_aspect
-	var img_h: float = img_w / tex_aspect
-	var ox: float = (vis.x - img_w) * 0.5
-	var oy: float = (vis.y - img_h) * 0.5
+	var box_aspect: float = avail_w / avail_h
+	var img_h: float = avail_h if box_aspect >= tex_aspect else (avail_w / tex_aspect)
+	var img_w: float = img_h * tex_aspect
+	var ox: float = (avail_w - img_w) * 0.5
+	var oy: float = top_pad + (avail_h - img_h) * 0.5
 	for i in range(overworld_btns.size()):
 		var p: Vector2 = GameData.STAGES[i]["overworld_pos"]
 		var b := overworld_btns[i]
@@ -2101,6 +2113,10 @@ func _on_modal_btn_pressed() -> void:
 		return
 	modal_panel.visible = false
 	if current_phase == GameData.Phase.VICTORY or current_phase == GameData.Phase.DEFEAT:
+		if current_phase == GameData.Phase.VICTORY:
+			var next_idx: int = mini(GameData.current_stage_idx + 1, GameData.STAGES.size() - 1)
+			if GameData.is_stage_unlocked(next_idx, GameData.difficulty_mode):
+				overworld_selected_idx = next_idx
 		if overworld_overlay:
 			_refresh_overworld()
 			overworld_overlay.visible = true
