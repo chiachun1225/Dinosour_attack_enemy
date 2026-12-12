@@ -83,7 +83,7 @@ func _process(delta: float) -> void:
 
 	var target_info: Dictionary = main_ref.find_enemy_target(position, is_boss)
 	var target_node: Node = target_info.get("node", null)
-	var target_pos: Vector2 = target_info.get("pos", GameData.cell_to_world(GameData.CORE_CELL))
+	var target_pos: Vector2 = target_info.get("pos", GameData.cell_to_world(GameData.get_core_cell()))
 	var is_core: bool = target_info.get("is_core", true)
 
 	var dist: float = position.distance_to(target_pos)

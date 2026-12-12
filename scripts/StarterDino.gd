@@ -23,7 +23,10 @@ const REST_DURATION: float = 5.0
 
 var sprite: Sprite2D
 var anim_timer: float = 0.0
+var idle_timer: float = 0.0
 var attack_anim_timer: float = 0.0
+var hit_anim_timer: float = 0.0
+var last_dir: Vector2 = Vector2(0.7, 0.7)
 var main_ref: Node = null
 
 func _ready() -> void:
@@ -39,7 +42,7 @@ func _ready() -> void:
 	if ResourceLoader.exists(data["sheet_path"]):
 		sprite.texture = load(data["sheet_path"])
 		sprite.hframes = 6
-		sprite.vframes = 2
+		sprite.vframes = 8
 		sprite.frame = 0
 	sprite.scale = Vector2(0.90, 0.90)
 	sprite.position = Vector2(0, -26)
@@ -47,10 +50,21 @@ func _ready() -> void:
 	emit_signal("hp_changed", hp, max_hp)
 
 func set_move_target(world_pos: Vector2) -> void:
-	var iso_p: Vector2 = GameData.screen_to_iso(world_pos)
-	iso_p.x = clampf(iso_p.x, 0.15, float(GameData.GRID_SIZE - 1) - 0.15)
-	iso_p.y = clampf(iso_p.y, 0.15, float(GameData.GRID_SIZE - 1) - 0.15)
-	move_target = GameData.iso_to_screen(iso_p)
+	var c := GameData.world_to_cell(world_pos)
+	if GameData.is_walkable_cell(c):
+		move_target = world_pos
+	else:
+		var best_c := GameData.get_core_cell()
+		var best_d: float = 1e9
+		for x in range(GameData.GRID_SIZE):
+			for y in range(GameData.GRID_SIZE):
+				var wc := Vector2i(x, y)
+				if GameData.is_walkable_cell(wc):
+					var d := world_pos.distance_squared_to(GameData.cell_to_world(wc))
+					if d < best_d:
+						best_d = d
+						best_c = wc
+		move_target = GameData.cell_to_world(best_c)
 	has_move_target = true
 	queue_redraw()
 
@@ -91,25 +105,24 @@ func _process(delta: float) -> void:
 			queue_redraw()
 		else:
 			move_vec = diff.normalized()
-			if absf(move_vec.x) > 0.05 and sprite:
-				sprite.flip_h = move_vec.x < 0.0
+			last_dir = move_vec
 			queue_redraw()
 
 	var next_pos: Vector2 = position + move_vec * base_speed * delta
-	var iso_try_x: Vector2 = GameData.screen_to_iso(Vector2(next_pos.x, position.y))
-	var cell_x := Vector2i(roundi(iso_try_x.x), roundi(iso_try_x.y))
-	if GameData.is_valid_cell(cell_x) and not main_ref.is_cell_blocked(cell_x):
-		position.x = next_pos.x
+	var iso_try_xy: Vector2 = GameData.screen_to_iso(next_pos)
+	var cell_xy := Vector2i(roundi(iso_try_xy.x), roundi(iso_try_xy.y))
+	if GameData.is_walkable_cell(cell_xy) and not main_ref.is_cell_blocked(cell_xy):
+		position = next_pos
+	else:
+		var iso_try_x: Vector2 = GameData.screen_to_iso(Vector2(next_pos.x, position.y))
+		var cell_x := Vector2i(roundi(iso_try_x.x), roundi(iso_try_x.y))
+		if GameData.is_walkable_cell(cell_x) and not main_ref.is_cell_blocked(cell_x):
+			position.x = next_pos.x
 
-	var iso_try_y: Vector2 = GameData.screen_to_iso(Vector2(position.x, next_pos.y))
-	var cell_y := Vector2i(roundi(iso_try_y.x), roundi(iso_try_y.y))
-	if GameData.is_valid_cell(cell_y) and not main_ref.is_cell_blocked(cell_y):
-		position.y = next_pos.y
-
-	var iso_p: Vector2 = GameData.screen_to_iso(position)
-	iso_p.x = clampf(iso_p.x, 0.1, float(GameData.GRID_SIZE - 1) - 0.1)
-	iso_p.y = clampf(iso_p.y, 0.1, float(GameData.GRID_SIZE - 1) - 0.1)
-	position = GameData.iso_to_screen(iso_p)
+		var iso_try_y: Vector2 = GameData.screen_to_iso(Vector2(position.x, next_pos.y))
+		var cell_y := Vector2i(roundi(iso_try_y.x), roundi(iso_try_y.y))
+		if GameData.is_walkable_cell(cell_y) and not main_ref.is_cell_blocked(cell_y):
+			position.y = next_pos.y
 
 	attack_timer = maxf(0.0, attack_timer - delta)
 	if attack_timer <= 0.0:
@@ -117,20 +130,42 @@ func _process(delta: float) -> void:
 		if target != null:
 			attack_timer = attack_cd
 			attack_anim_timer = 0.42
+			last_dir = (target.position - position).normalized()
 			target.take_damage(attack_damage)
 			if main_ref.has_method("spawn_fx"):
 				main_ref.spawn_fx(target.position, Color(0.4, 1.0, 0.7), 20.0)
 
 	if sprite and sprite.hframes == 6:
-		if attack_anim_timer > 0.0:
+		if hit_anim_timer > 0.0:
+			hit_anim_timer = maxf(0.0, hit_anim_timer - delta)
+			var p: float = 1.0 - (hit_anim_timer / 0.38)
+			sprite.flip_h = last_dir.x < 0.0
+			sprite.frame = 30 + clampi(int(p * 6.0), 0, 5)
+		elif attack_anim_timer > 0.0:
 			attack_anim_timer = maxf(0.0, attack_anim_timer - delta)
 			var p: float = 1.0 - (attack_anim_timer / 0.42)
-			sprite.frame = 6 + clampi(int(p * 6.0), 0, 5)
+			sprite.flip_h = last_dir.x < 0.0
+			sprite.frame = 24 + clampi(int(p * 6.0), 0, 5)
 		elif move_vec.length_squared() > 0.0:
-			anim_timer += delta * 10.0
-			sprite.frame = int(anim_timer) % 6
+			anim_timer += delta * 11.0
+			if absf(last_dir.x) < 0.32:
+				sprite.flip_h = false
+				var row_base: int = 36 if last_dir.y >= 0.0 else 42
+				sprite.frame = row_base + 3 + (int(anim_timer) % 3)
+			else:
+				sprite.flip_h = last_dir.x < 0.0
+				var row_base: int = 6 if last_dir.y >= -0.15 else 18
+				sprite.frame = row_base + (int(anim_timer) % 6)
 		else:
-			sprite.frame = 0
+			idle_timer += delta * 6.0
+			if absf(last_dir.x) < 0.32:
+				sprite.flip_h = false
+				var row_base: int = 36 if last_dir.y >= 0.0 else 42
+				sprite.frame = row_base + (int(idle_timer) % 3)
+			else:
+				sprite.flip_h = last_dir.x < 0.0
+				var row_base: int = 0 if last_dir.y >= -0.15 else 12
+				sprite.frame = row_base + (int(idle_timer) % 6)
 
 func is_dashing() -> bool:
 	return false
@@ -139,12 +174,13 @@ func take_damage(amount: float, _attacker: Node = null) -> void:
 	if is_resting or main_ref == null or main_ref.current_phase != GameData.Phase.COMBAT:
 		return
 	hp = maxf(0.0, hp - amount)
+	hit_anim_timer = 0.38
 	emit_signal("hp_changed", hp, max_hp)
 	if hp <= 0.0:
 		is_resting = true
 		has_move_target = false
 		rest_timer = REST_DURATION
-		position = GameData.cell_to_world(GameData.CORE_CELL) + Vector2(0, 26)
+		position = GameData.cell_to_world(GameData.get_core_cell()) + Vector2(0, 26)
 		modulate = Color(0.6, 0.6, 0.6, 0.55)
 		emit_signal("rest_state_changed", true, rest_timer)
 	queue_redraw()

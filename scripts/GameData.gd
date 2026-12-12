@@ -16,6 +16,8 @@ const INITIAL_ORE: int = 80
 const CORE_MAX_HP: float = 1000.0
 
 static var difficulty_mode: String = "normal"
+static var current_stage_idx: int = 0
+static var unlocked_stage_idx: int = 0
 
 const DIFFICULTIES: Dictionary = {
 	"normal": {
@@ -55,8 +57,8 @@ const DINOS: Dictionary = {
 		"role_zh": "最初恐龍 · 疾速跑腿與採集",
 		"trait_zh": "敏銳採集：移動迅速，自動咬擊周圍敵人並採集素材",
 		"skill_zh": "自由移動：上下左右靈活走位採集與閃避",
-		"sprite_path": "res://assets/sprites_anim/velociraptor_icon.png",
-		"sheet_path": "res://assets/sprites_anim/velociraptor_sheet.png",
+		"sprite_path": "res://assets/sprites_anim/tai_raptor_icon.png",
+		"sheet_path": "res://assets/sprites_anim/tai_raptor_sheet.png",
 		"color": Color(0.32, 0.85, 0.72),
 		"max_hp": 190.0,
 		"attack": 18.0,
@@ -360,9 +362,80 @@ static func world_to_cell(pos: Vector2) -> Vector2i:
 static func is_valid_cell(cell: Vector2i) -> bool:
 	return cell.x >= 0 and cell.x < GRID_SIZE and cell.y >= 0 and cell.y < GRID_SIZE
 
-static func is_buildable_cell(cell: Vector2i) -> bool:
-	if not is_valid_cell(cell) or cell == CORE_CELL:
+const STAGES: Array = [
+	{
+		"num": 1, "name_zh": "新竹都城隍廟廢墟廣場", "area_zh": "新竹市區",
+		"desc_zh": "【純單人首戰】守衛左上角城隍廟門，於中央十字路口佈陣抵禦三路來襲！",
+		"map_path": "res://assets/maps/stage01_chenghuang.jpg",
+		"overworld_pos": Vector2(0.368, 0.503),
+		"core_cell": Vector2i(4, 11),
+		"solo_mode": true,
+		"implemented": true,
+		"recruit_dino": "dilophosaurus",
+		"waves": [
+			{"round": 1, "boss": "", "minions": ["dilophosaurus"], "count": 7, "interval": 1.65, "hp_mult": 0.78, "boss_hp": 0, "wood_nodes": 3, "ore_nodes": 2},
+			{"round": 2, "boss": "", "minions": ["dilophosaurus", "pachycephalosaurus"], "count": 10, "interval": 1.45, "hp_mult": 0.90, "boss_hp": 0, "wood_nodes": 3, "ore_nodes": 3},
+			{"round": 3, "boss": "dilophosaurus", "minions": ["dilophosaurus", "pachycephalosaurus"], "count": 11, "interval": 1.35, "hp_mult": 1.0, "boss_hp": 320, "wood_nodes": 4, "ore_nodes": 3},
+		],
+	},
+	{
+		"num": 2, "name_zh": "東門城（迎曦門）護城河遺跡", "area_zh": "新竹市區",
+		"desc_zh": "【首次雙人協作】派遣收服夥伴守住石橋與十字路口，迎戰三路夾擊！",
+		"map_path": "res://assets/maps/stage02_eastgate.jpg",
+		"overworld_pos": Vector2(0.394, 0.543),
+		"core_cell": Vector2i(5, 11),
+		"solo_mode": false,
+		"implemented": true,
+		"recruit_dino": "pachycephalosaurus",
+		"waves": [
+			{"round": 1, "boss": "", "minions": ["dilophosaurus", "pachycephalosaurus"], "count": 9, "interval": 1.5, "hp_mult": 0.92, "boss_hp": 0, "wood_nodes": 3, "ore_nodes": 2},
+			{"round": 2, "boss": "", "minions": ["pachycephalosaurus", "triceratops"], "count": 12, "interval": 1.35, "hp_mult": 1.05, "boss_hp": 0, "wood_nodes": 3, "ore_nodes": 3},
+			{"round": 3, "boss": "pachycephalosaurus", "minions": ["dilophosaurus", "pachycephalosaurus"], "count": 13, "interval": 1.25, "hp_mult": 1.15, "boss_hp": 460, "wood_nodes": 4, "ore_nodes": 3},
+		],
+	},
+	{"num": 3, "name_zh": "新竹火車站＆站前圓環遺跡", "area_zh": "新竹市區", "overworld_pos": Vector2(0.432, 0.573), "implemented": false, "desc_zh": "巴洛克鐘樓車站與站前圓環開闊地形（即將開放）"},
+	{"num": 4, "name_zh": "巨城 Big City 購物中心廢墟", "area_zh": "新竹市區", "overworld_pos": Vector2(0.433, 0.478), "implemented": false, "desc_zh": "圓頂球體建築與噴水池廣場多路進攻（即將開放）"},
+	{"num": 5, "name_zh": "清大成功湖＆交大竹湖", "area_zh": "新竹東區", "overworld_pos": Vector2(0.506, 0.586), "implemented": false, "desc_zh": "雙校環湖步道與林蔭大道（即將開放）"},
+	{"num": 6, "name_zh": "新竹科學園區（晶圓＆廠房）", "area_zh": "新竹東區", "overworld_pos": Vector2(0.601, 0.684), "implemented": false, "desc_zh": "科技荒土區與高防禦裝甲龍群（即將開放）"},
+	{"num": 7, "name_zh": "頭前溪・興隆／經國大橋防線", "area_zh": "跨河防線", "overworld_pos": Vector2(0.616, 0.520), "implemented": false, "desc_zh": "斷裂跨河大橋狹長瓶頸戰場（即將開放）"},
+	{"num": 8, "name_zh": "高鐵新竹站＆生醫園區廢墟", "area_zh": "竹北東區", "overworld_pos": Vector2(0.671, 0.402), "implemented": false, "desc_zh": "高架軌道與站前廣場立體戰（即將開放）"},
+	{"num": 9, "name_zh": "竹北遠百＆縣政特區廣場", "area_zh": "竹北核心", "overworld_pos": Vector2(0.591, 0.314), "implemented": false, "desc_zh": "圓形土樓建築核心與多向路口（即將開放）"},
+	{"num": 10, "name_zh": "竹北火車站＆新社舊街遺跡", "area_zh": "竹北西區", "overworld_pos": Vector2(0.502, 0.262), "implemented": false, "desc_zh": "老街巷弄轉角與鐵道平交道（即將開放）"},
+	{"num": 11, "name_zh": "新月沙灣＆鳳山溪口防線", "area_zh": "竹北海岸", "overworld_pos": Vector2(0.273, 0.104), "implemented": false, "desc_zh": "開闊沙灘與傾倒風力發電機（即將開放）"},
+	{"num": 12, "name_zh": "南寮漁港・魚鱗天梯（最終決戰）", "area_zh": "新竹海岸", "overworld_pos": Vector2(0.203, 0.262), "implemented": false, "desc_zh": "集結全軍夥伴的海陸最終總決戰（即將開放）"},
+]
+
+static func get_stage() -> Dictionary:
+	return STAGES[clampi(current_stage_idx, 0, STAGES.size() - 1)]
+
+static func get_core_cell() -> Vector2i:
+	return get_stage().get("core_cell", CORE_CELL)
+
+static func get_spawn_cells() -> Array[Vector2i]:
+	return [Vector2i(20, 11), Vector2i(16, 20), Vector2i(8, 20)]
+
+static func is_walkable_cell(cell: Vector2i) -> bool:
+	if not is_valid_cell(cell):
 		return false
-	var dx: int = absi(cell.x - CORE_CELL.x)
-	var dy: int = absi(cell.y - CORE_CELL.y)
-	return dx <= BUILD_RADIUS and dy <= BUILD_RADIUS
+	# Road-only walkability for Stage 1 & 2 (all sidewalks, shops, grass & walls are sealed!)
+	# Central crossroads + northwest gate approach
+	if cell.x >= 4 and cell.x <= 15 and cell.y >= 10 and cell.y <= 15:
+		if cell.x <= 5 and cell.y == 10:
+			return false
+		return true
+	# Road 1: Top-Right avenue
+	if cell.x >= 16 and cell.y >= 9 and cell.y <= 14:
+		return true
+	# Road 2: Bottom-Right avenue
+	if cell.x >= 14 and cell.x <= 18 and cell.y >= 15 and cell.y <= 20:
+		return true
+	# Road 3: Bottom-Left avenue
+	if cell.x >= 6 and cell.x <= 11 and cell.y >= 16 and cell.y <= 20:
+		return true
+	return false
+
+static func is_buildable_cell(cell: Vector2i) -> bool:
+	if not is_walkable_cell(cell) or cell == get_core_cell():
+		return false
+	# Only the central crossroads plaza is buildable
+	return cell.x >= 7 and cell.x <= 13 and cell.y >= 11 and cell.y <= 15

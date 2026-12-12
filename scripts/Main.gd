@@ -87,6 +87,12 @@ var btn_sell: Button
 var game_speed: float = 1.0
 var sfx: SfxPlayer
 var title_overlay: ColorRect
+var overworld_overlay: Control
+var overworld_map_rect: TextureRect
+var overworld_btns: Array[Button] = []
+var overworld_info_lbl: Label
+var overworld_play_btn: Button
+var overworld_selected_idx: int = 0
 var rotate_overlay: ColorRect
 
 func _ready() -> void:
@@ -119,12 +125,13 @@ func _build_scene_layers() -> void:
 	_populate_iso_ground()
 
 	core_node = Node2D.new()
-	core_node.position = GameData.cell_to_world(GameData.CORE_CELL)
+	core_node.position = GameData.cell_to_world(GameData.get_core_cell())
 	core_sprite = Sprite2D.new()
 	if ResourceLoader.exists("res://assets/sprites_25d/homeland_core.png"):
 		core_sprite.texture = load("res://assets/sprites_25d/homeland_core.png")
 	core_sprite.scale = Vector2(0.85, 0.85)
 	core_sprite.position = Vector2(0, -64)
+	core_sprite.visible = false
 	core_node.add_child(core_sprite)
 	entities_layer.add_child(core_node)
 
@@ -156,19 +163,18 @@ func _spawn_hsinchu_wind_particles() -> void:
 	fx_layer.add_child(wind)
 
 func _populate_iso_ground() -> void:
-	var theme: Dictionary = GameData.ROUND_THEMES[clampi(current_round - 1, 0, GameData.ROUND_THEMES.size() - 1)]
-	var biome: String = theme["biome"]
-	var map_path: String = theme.get("map", "res://assets/maps/map_city_rail.jpg")
+	var st: Dictionary = GameData.get_stage()
+	var map_path: String = st.get("map_path", "res://assets/maps/stage01_chenghuang.jpg")
 	if not ResourceLoader.exists(map_path):
-		map_path = "res://assets/maps/map_city_rail.jpg"
+		map_path = "res://assets/maps/stage01_chenghuang.jpg"
 	if map_sprite and ResourceLoader.exists(map_path):
 		map_sprite.texture = load(map_path)
 		if map_sprite.texture:
 			var tw: float = float(map_sprite.texture.get_width())
 			var th: float = float(map_sprite.texture.get_height())
-			var s: float = maxf(3600.0 / maxf(1.0, tw), 2700.0 / maxf(1.0, th))
+			var s: float = maxf(3000.0 / maxf(1.0, tw), 1680.0 / maxf(1.0, th))
 			map_sprite.scale = Vector2(s, s)
-	_generate_chokepoints_and_flow(biome)
+	_generate_chokepoints_and_flow(st.get("name_zh", ""))
 
 func _generate_chokepoints_and_flow(_biome: String) -> void:
 	for ob in obstacle_nodes:
@@ -177,10 +183,11 @@ func _generate_chokepoints_and_flow(_biome: String) -> void:
 	obstacle_nodes.clear()
 	blocked_cells.clear()
 
-	# Open 21x21 battlefield (all obstacles removed for smooth movement)
+	# Road-only BFS flow field toward stage core_cell (sidewalks/buildings are sealed)
+	var core_c: Vector2i = GameData.get_core_cell()
 	flow_dist.clear()
-	var queue: Array[Vector2i] = [GameData.CORE_CELL]
-	flow_dist[GameData.CORE_CELL] = 0
+	var queue: Array[Vector2i] = [core_c]
+	flow_dist[core_c] = 0
 	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 	var head: int = 0
 	while head < queue.size():
@@ -189,17 +196,17 @@ func _generate_chokepoints_and_flow(_biome: String) -> void:
 		var d: int = flow_dist[cur]
 		for dir in dirs:
 			var nxt: Vector2i = cur + dir
-			if GameData.is_valid_cell(nxt) and not blocked_cells.has(nxt) and not flow_dist.has(nxt):
+			if GameData.is_walkable_cell(nxt) and not blocked_cells.has(nxt) and not flow_dist.has(nxt):
 				flow_dist[nxt] = d + 1
 				queue.append(nxt)
 
 func is_cell_blocked(cell: Vector2i) -> bool:
-	return blocked_cells.has(cell)
+	return blocked_cells.has(cell) or not GameData.is_walkable_cell(cell)
 
 func get_flow_next_pos(world_pos: Vector2) -> Vector2:
 	var cell: Vector2i = GameData.world_to_cell(world_pos)
 	if not GameData.is_valid_cell(cell):
-		return GameData.cell_to_world(GameData.CORE_CELL)
+		return GameData.cell_to_world(GameData.get_core_cell())
 	var best_cell: Vector2i = cell
 	var best_d: int = flow_dist.get(cell, 9999)
 	for dir in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
@@ -412,6 +419,17 @@ func _build_hud() -> void:
 	st_fill.corner_radius_bottom_right = 4
 	pb_starter_hp.add_theme_stylebox_override("fill", st_fill)
 	st_box.add_child(pb_starter_hp)
+
+	var btn_map := Button.new()
+	btn_map.text = "大新竹地圖"
+	btn_map.custom_minimum_size = Vector2(140, 50)
+	btn_map.add_theme_font_size_override("font_size", 20)
+	btn_map.pressed.connect(func():
+		if overworld_overlay:
+			_refresh_overworld()
+			overworld_overlay.visible = true
+	)
+	top_hbox.add_child(btn_map)
 
 	# --- LEFT PANEL: 遺跡防禦工事 ---
 	left_panel = PanelContainer.new()
@@ -739,6 +757,85 @@ func _build_hud() -> void:
 	var btn_hard := _make_difficulty_btn("末日生存（困難）", "初始 木材 80 / 礦石 45\n敵軍 +45% 血量與密集攻勢", Color(1.0, 0.48, 0.38), "hard")
 	diff_hbox.add_child(btn_hard)
 
+	# --- 12-STAGE HSINCHU OVERWORLD MAP OVERLAY ---
+	overworld_overlay = Control.new()
+	overworld_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overworld_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	overworld_overlay.visible = false
+	ui_root.add_child(overworld_overlay)
+
+	overworld_map_rect = TextureRect.new()
+	overworld_map_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	if ResourceLoader.exists("res://assets/maps/overworld_12.jpg"):
+		overworld_map_rect.texture = load("res://assets/maps/overworld_12.jpg")
+	overworld_map_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	overworld_map_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	overworld_map_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overworld_overlay.add_child(overworld_map_rect)
+
+	var ov_top := PanelContainer.new()
+	ov_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	ov_top.offset_bottom = 78.0
+	overworld_overlay.add_child(ov_top)
+	var ov_top_hb := HBoxContainer.new()
+	ov_top_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	ov_top_hb.add_theme_constant_override("separation", 24)
+	ov_top.add_child(ov_top_hb)
+	var ov_title := Label.new()
+	ov_title.text = "大新竹 12 關卡作戰地圖  ·  點選圓圈節點出擊"
+	ov_title.add_theme_font_size_override("font_size", 28)
+	ov_title.modulate = Color(0.98, 0.90, 0.62)
+	ov_top_hb.add_child(ov_title)
+
+	overworld_btns.clear()
+	for i in range(GameData.STAGES.size()):
+		var st_d: Dictionary = GameData.STAGES[i]
+		var s_btn := Button.new()
+		s_btn.text = "%02d" % int(st_d["num"])
+		s_btn.custom_minimum_size = Vector2(62, 62)
+		s_btn.size = Vector2(62, 62)
+		s_btn.add_theme_font_size_override("font_size", 22)
+		var idx := i
+		s_btn.pressed.connect(func(): _on_overworld_node_pressed(idx))
+		overworld_overlay.add_child(s_btn)
+		overworld_btns.append(s_btn)
+
+	var ov_bot := PanelContainer.new()
+	ov_bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	ov_bot.offset_top = -124.0
+	ov_bot.offset_bottom = -12.0
+	ov_bot.offset_left = 24.0
+	ov_bot.offset_right = -24.0
+	overworld_overlay.add_child(ov_bot)
+	var ov_bot_hb := HBoxContainer.new()
+	ov_bot_hb.add_theme_constant_override("separation", 18)
+	ov_bot.add_child(ov_bot_hb)
+
+	overworld_info_lbl = Label.new()
+	overworld_info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	overworld_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	overworld_info_lbl.add_theme_font_size_override("font_size", 21)
+	ov_bot_hb.add_child(overworld_info_lbl)
+
+	var ov_diff_btn := Button.new()
+	ov_diff_btn.text = "切換難度"
+	ov_diff_btn.custom_minimum_size = Vector2(150, 72)
+	ov_diff_btn.add_theme_font_size_override("font_size", 22)
+	ov_diff_btn.pressed.connect(func():
+		overworld_overlay.visible = false
+		if title_overlay:
+			title_overlay.visible = true
+	)
+	ov_bot_hb.add_child(ov_diff_btn)
+
+	overworld_play_btn = Button.new()
+	overworld_play_btn.text = "出擊第 01 關"
+	overworld_play_btn.custom_minimum_size = Vector2(220, 72)
+	overworld_play_btn.add_theme_font_size_override("font_size", 24)
+	overworld_play_btn.modulate = Color(0.55, 1.0, 0.72)
+	overworld_play_btn.pressed.connect(func(): _launch_stage(overworld_selected_idx))
+	ov_bot_hb.add_child(overworld_play_btn)
+
 	# --- STRICT LANDSCAPE OVERLAY (shown only when screen is portrait) ---
 	rotate_overlay = ColorRect.new()
 	rotate_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -835,7 +932,80 @@ func _start_with_difficulty(mode: String) -> void:
 	GameData.difficulty_mode = mode
 	if title_overlay:
 		title_overlay.visible = false
-	play_sfx("wave_start", -2.0, 0.0)
+	play_sfx("ui_click", -2.0, 0.0)
+	overworld_selected_idx = mini(GameData.unlocked_stage_idx, 1)
+	_refresh_overworld()
+	if overworld_overlay:
+		overworld_overlay.visible = true
+
+func _refresh_overworld() -> void:
+	_layout_overworld_nodes()
+	for i in range(overworld_btns.size()):
+		var b := overworld_btns[i]
+		var st_d: Dictionary = GameData.STAGES[i]
+		var unlocked: bool = (i <= GameData.unlocked_stage_idx) and bool(st_d.get("implemented", false))
+		var cleared: bool = (i < GameData.unlocked_stage_idx)
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(32)
+		sb.set_border_width_all(3 if i == overworld_selected_idx else 2)
+		if i == overworld_selected_idx:
+			sb.bg_color = Color(0.14, 0.42, 0.28, 0.96)
+			sb.border_color = Color(0.98, 0.85, 0.35, 1.0)
+		elif unlocked:
+			sb.bg_color = Color(0.10, 0.28, 0.22, 0.92) if not cleared else Color(0.12, 0.32, 0.38, 0.92)
+			sb.border_color = Color(0.45, 0.98, 0.68, 0.95)
+		else:
+			sb.bg_color = Color(0.12, 0.14, 0.15, 0.82)
+			sb.border_color = Color(0.45, 0.48, 0.50, 0.70)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb)
+		b.add_theme_stylebox_override("pressed", sb)
+		b.modulate = Color.WHITE if unlocked else Color(0.65, 0.68, 0.70, 0.85)
+	_update_overworld_info()
+
+func _layout_overworld_nodes() -> void:
+	if overworld_btns.is_empty():
+		return
+	var vis: Vector2 = get_viewport().get_visible_rect().size
+	var tex_aspect: float = 16.0 / 9.0
+	var vis_aspect: float = vis.x / maxf(1.0, vis.y)
+	var img_w: float = vis.x if vis_aspect >= tex_aspect else vis.y * tex_aspect
+	var img_h: float = img_w / tex_aspect
+	var ox: float = (vis.x - img_w) * 0.5
+	var oy: float = (vis.y - img_h) * 0.5
+	for i in range(overworld_btns.size()):
+		var p: Vector2 = GameData.STAGES[i]["overworld_pos"]
+		var b := overworld_btns[i]
+		b.position = Vector2(ox + p.x * img_w - b.size.x * 0.5, oy + p.y * img_h - b.size.y * 0.5)
+
+func _on_overworld_node_pressed(idx: int) -> void:
+	play_sfx("ui_click", -2.0, 0.03)
+	if overworld_selected_idx == idx:
+		_launch_stage(idx)
+		return
+	overworld_selected_idx = idx
+	_refresh_overworld()
+
+func _update_overworld_info() -> void:
+	var st_d: Dictionary = GameData.STAGES[clampi(overworld_selected_idx, 0, GameData.STAGES.size() - 1)]
+	var unlocked: bool = (overworld_selected_idx <= GameData.unlocked_stage_idx) and bool(st_d.get("implemented", false))
+	var status_txt := "【已開放】" if unlocked else ("【敬請期待】" if not bool(st_d.get("implemented", false)) else "【需先通關前一關】")
+	if overworld_info_lbl:
+		overworld_info_lbl.text = "第 %02d 關 · %s（%s）%s\n%s" % [int(st_d["num"]), st_d["name_zh"], st_d["area_zh"], status_txt, st_d["desc_zh"]]
+	if overworld_play_btn:
+		overworld_play_btn.disabled = not unlocked
+		overworld_play_btn.text = "出擊第 %02d 關" % int(st_d["num"]) if unlocked else "尚未開放"
+
+func _launch_stage(idx: int) -> void:
+	var st_d: Dictionary = GameData.STAGES[clampi(idx, 0, GameData.STAGES.size() - 1)]
+	if idx > GameData.unlocked_stage_idx or not bool(st_d.get("implemented", false)):
+		play_sfx("demolish", -4.0, 0.0)
+		_update_overworld_info()
+		return
+	GameData.current_stage_idx = idx
+	if overworld_overlay:
+		overworld_overlay.visible = false
+	play_sfx("wave_start", -1.0, 0.0)
 	_init_new_game()
 
 func _toggle_game_speed() -> void:
@@ -933,6 +1103,7 @@ func _apply_responsive_layout() -> void:
 	var is_portrait: bool = vis.y > vis.x
 	if rotate_overlay:
 		rotate_overlay.visible = is_portrait
+	_layout_overworld_nodes()
 	var ui_per_css: float = vis.x / maxf(1.0, css_w)
 	var safe_l: float = sai_l_css * ui_per_css
 	var safe_r: float = sai_r_css * ui_per_css
@@ -1051,15 +1222,13 @@ func _init_new_game() -> void:
 func _enter_prep_phase() -> void:
 	current_phase = GameData.Phase.PREP
 	_populate_iso_ground()
-	var theme: Dictionary = GameData.ROUND_THEMES[clampi(current_round - 1, 0, GameData.ROUND_THEMES.size() - 1)]
+	var st: Dictionary = GameData.get_stage()
+	var core_c: Vector2i = GameData.get_core_cell()
+	if core_node:
+		core_node.position = GameData.cell_to_world(core_c)
 	if lbl_world:
-		lbl_world.text = theme["name_zh"]
-	if core_sprite and ResourceLoader.exists(theme["core"]):
-		core_sprite.texture = load(theme["core"])
-		var tex_w: float = float(core_sprite.texture.get_width())
-		var s: float = 250.0 / maxf(1.0, tex_w)
-		core_sprite.scale = Vector2(s, s)
-	starter_dino.reset_for_prep(GameData.cell_to_world(GameData.CORE_CELL))
+		lbl_world.text = "第 %02d 關 · %s" % [int(st["num"]), st["name_zh"]]
+	starter_dino.reset_for_prep(GameData.cell_to_world(Vector2i(9, 13)))
 	for t in placed_towers.values():
 		if is_instance_valid(t):
 			t.heal(t.max_hp * 0.35)
@@ -1072,7 +1241,8 @@ func _enter_prep_phase() -> void:
 		prep_overlay.queue_redraw()
 
 func _refresh_ui() -> void:
-	lbl_round.text = "第 %d / 10 波" % current_round
+	var waves: Array = GameData.get_stage().get("waves", GameData.WAVES)
+	lbl_round.text = "第 %d / %d 波" % [current_round, waves.size()]
 
 	if current_phase == GameData.Phase.PREP:
 		lbl_phase.text = "【備戰整頓】"
@@ -1246,6 +1416,15 @@ func _rebuild_dino_buttons() -> void:
 	st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	st_hbox.add_child(st_lbl)
 
+	if bool(GameData.get_stage().get("solo_mode", false)):
+		var solo_lbl := Label.new()
+		solo_lbl.text = "【第 01 關 · 單人試煉】\n本關僅能操控阿泰與現代防禦工事作戰！\n通關後即可收服首位恐龍夥伴。"
+		solo_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		solo_lbl.add_theme_font_size_override("font_size", 18)
+		solo_lbl.modulate = Color(0.95, 0.85, 0.55)
+		dino_list_vbox.add_child(solo_lbl)
+		return
+
 	for did in recruited_dinos:
 		var dd: Dictionary = GameData.DINOS[did]
 		var is_placed := _is_dino_placed(did)
@@ -1377,7 +1556,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var should_click: bool = left_mouse_down and (not press_dragged) and (not was_pinching) and (not touch_had_multi) and dist_ok
 				left_mouse_down = false
 				press_dragged = false
-				if should_click and not (rotate_overlay and rotate_overlay.visible) and not (title_overlay and title_overlay.visible) and not modal_panel.visible:
+				if should_click and not (rotate_overlay and rotate_overlay.visible) and not (overworld_overlay and overworld_overlay.visible) and not (title_overlay and title_overlay.visible) and not modal_panel.visible:
 					var world_pos := get_global_mouse_position()
 					if current_phase == GameData.Phase.PREP:
 						var is_demolish: bool = (selected_tool == "sell")
@@ -1399,7 +1578,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
 				cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
 
-	if (rotate_overlay and rotate_overlay.visible) or (title_overlay and title_overlay.visible):
+	if (rotate_overlay and rotate_overlay.visible) or (overworld_overlay and overworld_overlay.visible) or (title_overlay and title_overlay.visible):
 		return
 
 	if modal_panel.visible:
@@ -1536,7 +1715,9 @@ func _begin_combat_wave_confirmed() -> void:
 		cam.position = Vector2(1280, 720)
 	play_sfx("wave_start", 1.0, 0.0)
 
-	var wave: Dictionary = GameData.WAVES[current_round - 1]
+	var st: Dictionary = GameData.get_stage()
+	var waves: Array = st.get("waves", GameData.WAVES)
+	var wave: Dictionary = waves[clampi(current_round - 1, 0, waves.size() - 1)]
 	var diff: Dictionary = GameData.get_diff()
 	enemies_remaining_to_spawn.clear()
 	var minions: Array = wave["minions"]
@@ -1549,12 +1730,13 @@ func _begin_combat_wave_confirmed() -> void:
 			"hp_mult": wave["hp_mult"],
 			"boss_hp": wave["boss_hp"]
 		})
-	enemies_remaining_to_spawn.append({
-		"id": wave["boss"],
-		"is_boss": true,
-		"hp_mult": wave["hp_mult"],
-		"boss_hp": wave["boss_hp"]
-	})
+	if str(wave.get("boss", "")) != "":
+		enemies_remaining_to_spawn.append({
+			"id": wave["boss"],
+			"is_boss": true,
+			"hp_mult": wave["hp_mult"],
+			"boss_hp": wave["boss_hp"]
+		})
 	spawn_interval = maxf(0.35, float(wave["interval"]) * float(diff["interval_mult"]))
 	spawn_timer = 0.6
 
@@ -1617,35 +1799,16 @@ func _spawn_enemy(info: Dictionary) -> void:
 	active_enemies.append(enemy)
 
 func _random_edge_position() -> Vector2:
-	var max_idx: float = float(GameData.GRID_SIZE - 1)
-	var side: int = randi() % 4
-	var gx: float = 0.0
-	var gy: float = 0.0
-	match side:
-		0:
-			gx = randf_range(0.0, max_idx)
-			gy = 0.0
-		1:
-			gx = randf_range(0.0, max_idx)
-			gy = max_idx
-		2:
-			gx = 0.0
-			gy = randf_range(0.0, max_idx)
-		_:
-			gx = max_idx
-			gy = randf_range(0.0, max_idx)
-	var c := Vector2i(int(gx), int(gy))
-	if is_cell_blocked(c):
-		gx = float(GameData.CORE_CELL.x)
-		gy = 0.0
-	return GameData.iso_to_screen(Vector2(gx, gy))
+	var spawns: Array[Vector2i] = GameData.get_spawn_cells()
+	var sc: Vector2i = spawns[randi() % spawns.size()]
+	return GameData.cell_to_world(sc) + Vector2(randf_range(-24.0, 24.0), randf_range(-12.0, 12.0))
 
 func _spawn_resource_node(res_type: String) -> void:
 	var candidates: Array[Vector2i] = []
 	for x in range(GameData.GRID_SIZE):
 		for y in range(GameData.GRID_SIZE):
 			var c := Vector2i(x, y)
-			if not GameData.is_buildable_cell(c) and c != GameData.CORE_CELL and not is_cell_blocked(c):
+			if GameData.is_walkable_cell(c) and not GameData.is_buildable_cell(c) and c != GameData.get_core_cell() and not is_cell_blocked(c):
 				candidates.append(c)
 	if candidates.is_empty():
 		return
@@ -1682,25 +1845,36 @@ func _on_wave_cleared() -> void:
 			r.queue_free()
 	active_resources.clear()
 
-	var wave: Dictionary = GameData.WAVES[current_round - 1]
-	var boss_id: String = wave["boss"]
-	if not recruited_dinos.has(boss_id):
-		recruited_dinos.append(boss_id)
-	var bd: Dictionary = GameData.DINOS[boss_id]
-	if ResourceLoader.exists(bd["sprite_path"]):
-		modal_portrait.texture = load(bd["sprite_path"])
-		modal_portrait.visible = true
+	var st: Dictionary = GameData.get_stage()
+	var waves: Array = st.get("waves", GameData.WAVES)
+	var wave: Dictionary = waves[clampi(current_round - 1, 0, waves.size() - 1)]
+	var boss_id: String = str(wave.get("boss", ""))
 
-	if current_round >= 10:
+	if current_round >= waves.size():
+		var recruit_id: String = str(st.get("recruit_dino", boss_id))
+		if recruit_id != "" and not recruited_dinos.has(recruit_id):
+			recruited_dinos.append(recruit_id)
+		GameData.unlocked_stage_idx = maxi(GameData.unlocked_stage_idx, GameData.current_stage_idx + 1)
+		play_sfx("victory", 0.0, 0.0)
 		current_phase = GameData.Phase.VICTORY
-		modal_title.text = "新竹龍巢大捷！全 11 恐龍齊聚！"
-		modal_body.text = "你成功守住了人類遺跡上的恐龍家園，擊敗並收編了終極霸主【%s】！\n新竹的九降風吹過重生的叢林，恐龍紀元正式開啟！" % bd["name_zh"]
-		modal_btn.text = "開啟新紀元（再玩一局）"
+		if recruit_id != "" and GameData.DINOS.has(recruit_id):
+			var bd: Dictionary = GameData.DINOS[recruit_id]
+			if ResourceLoader.exists(bd["sprite_path"]):
+				modal_portrait.texture = load(bd["sprite_path"])
+				modal_portrait.visible = true
+			modal_title.text = "第 %02d 關守衛成功！收編夥伴：【%s】" % [int(st["num"]), bd["name_zh"]]
+			modal_body.text = "成功守住【%s】！\n%s\n\n已自動收編【%s】，可在下一關佈陣助戰！" % [st["name_zh"], bd["trait_zh"], bd["name_zh"]]
+		else:
+			modal_portrait.visible = false
+			modal_title.text = "第 %02d 關守衛成功！" % int(st["num"])
+			modal_body.text = "成功守住【%s】！" % st["name_zh"]
+		modal_btn.text = "返回大新竹地圖（挑戰下一關）"
 		modal_panel.visible = true
 	else:
 		current_phase = GameData.Phase.PREP
-		modal_title.text = "第 %d 波守衛成功！收編頭目：【%s】" % [current_round, bd["name_zh"]]
-		modal_body.text = "%s\n\n被動特性：%s\n主動技能：%s\n\n已加入右側【新竹龍族軍團】，下一回合即可佈陣助戰！" % [bd["role_zh"], bd["trait_zh"], bd["skill_zh"]]
+		modal_portrait.visible = false
+		modal_title.text = "第 %d / %d 波守衛成功！" % [current_round, waves.size()]
+		modal_body.text = "成功擋下本波敵軍！\n若戰場仍有破損可整頓防線，準備迎接下一波攻勢。"
 		modal_btn.text = "整頓防線 · 進入第 %d 波備戰" % (current_round + 1)
 		modal_panel.visible = true
 		current_round += 1
@@ -1709,9 +1883,11 @@ func _on_wave_cleared() -> void:
 func _on_modal_btn_pressed() -> void:
 	modal_panel.visible = false
 	if current_phase == GameData.Phase.VICTORY or current_phase == GameData.Phase.DEFEAT:
-		if title_overlay:
-			title_overlay.visible = true
-		_init_new_game()
+		if overworld_overlay:
+			_refresh_overworld()
+			overworld_overlay.visible = true
+		else:
+			_init_new_game()
 
 func damage_core(amount: float) -> void:
 	if current_phase != GameData.Phase.COMBAT:
@@ -1754,7 +1930,7 @@ func get_enemies_in_radius(pos: Vector2, radius: float) -> Array:
 	return out
 
 func find_enemy_target(enemy_pos: Vector2, _is_boss: bool) -> Dictionary:
-	var core_pos: Vector2 = GameData.cell_to_world(GameData.CORE_CELL)
+	var core_pos: Vector2 = GameData.cell_to_world(GameData.get_core_cell())
 	var best_node: Node = null
 	var best_pos: Vector2 = core_pos
 	var best_score: float = enemy_pos.distance_to(core_pos)
@@ -1886,42 +2062,29 @@ func _iso_diamond_points(center: Vector2) -> PackedVector2Array:
 	])
 
 func _draw_prep_overlay() -> void:
-	# Playable 13x13 arena subtle perimeter (always visible)
-	var p_top := GameData.iso_to_screen(Vector2(-0.5, -0.5))
-	var p_right := GameData.iso_to_screen(Vector2(GameData.GRID_SIZE - 0.5, -0.5))
-	var p_bot := GameData.iso_to_screen(Vector2(GameData.GRID_SIZE - 0.5, GameData.GRID_SIZE - 0.5))
-	var p_left := GameData.iso_to_screen(Vector2(-0.5, GameData.GRID_SIZE - 0.5))
-	prep_overlay.draw_polyline(PackedVector2Array([p_top, p_right, p_bot, p_left, p_top]), Color(0.95, 0.85, 0.45, 0.45), 2.0)
+	# Core defense marker (always visible)
+	var core_c: Vector2i = GameData.get_core_cell()
+	var core_w: Vector2 = GameData.cell_to_world(core_c)
+	var core_pts := _iso_diamond_points(core_w)
+	prep_overlay.draw_colored_polygon(core_pts, Color(0.25, 0.78, 1.0, 0.25))
+	prep_overlay.draw_polyline(PackedVector2Array([core_pts[0], core_pts[1], core_pts[2], core_pts[3], core_pts[0]]), Color(0.45, 0.92, 1.0, 0.95), 3.5)
 
-	# During COMBAT, restore ruined city to 100% clean original look
+	# During COMBAT, keep map clean
 	if current_phase != GameData.Phase.PREP:
 		return
 
-	# Darken everything outside the buildable diamond seamlessly to infinity (no outer ring!)
-	var b_min: float = float(GameData.CORE_CELL.x - GameData.BUILD_RADIUS) - 0.5
-	var b_max: float = float(GameData.CORE_CELL.x + GameData.BUILD_RADIUS) + 0.5
-	var bz_top := GameData.iso_to_screen(Vector2(b_min, b_min))
-	var bz_right := GameData.iso_to_screen(Vector2(b_max, b_min))
-	var bz_bot := GameData.iso_to_screen(Vector2(b_max, b_max))
-	var bz_left := GameData.iso_to_screen(Vector2(b_min, b_max))
-	var dark_col := Color(0.02, 0.03, 0.04, 0.48)
-	var m: float = 4000.0
-	prep_overlay.draw_colored_polygon(PackedVector2Array([bz_top, Vector2(bz_top.x, -m), Vector2(m, -m), Vector2(m, bz_right.y), bz_right]), dark_col)
-	prep_overlay.draw_colored_polygon(PackedVector2Array([bz_right, Vector2(m, bz_right.y), Vector2(m, m), Vector2(bz_bot.x, m), bz_bot]), dark_col)
-	prep_overlay.draw_colored_polygon(PackedVector2Array([bz_bot, Vector2(bz_bot.x, m), Vector2(-m, m), Vector2(-m, bz_left.y), bz_left]), dark_col)
-	prep_overlay.draw_colored_polygon(PackedVector2Array([bz_left, Vector2(-m, bz_left.y), Vector2(-m, -m), Vector2(bz_top.x, -m), bz_top]), dark_col)
-
-	# Draw crisp buildable grid cells
+	# Show walkable road lanes subtly + crisp green buildable crossroads
 	for x in range(GameData.GRID_SIZE):
 		for y in range(GameData.GRID_SIZE):
 			var c := Vector2i(x, y)
 			if GameData.is_buildable_cell(c) and not is_cell_blocked(c):
 				var pts := _iso_diamond_points(GameData.cell_to_world(c))
-				prep_overlay.draw_colored_polygon(pts, Color(0.25, 0.85, 0.50, 0.10))
-				prep_overlay.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.45, 0.98, 0.65, 0.65), 1.8)
-
-	# Draw thick glowing outer frame around the entire buildable zone
-	prep_overlay.draw_polyline(PackedVector2Array([bz_top, bz_right, bz_bot, bz_left, bz_top]), Color(0.38, 1.0, 0.68, 0.95), 4.0)
+				prep_overlay.draw_colored_polygon(pts, Color(0.25, 0.85, 0.50, 0.14))
+				prep_overlay.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.45, 0.98, 0.65, 0.75), 2.0)
+			elif GameData.is_walkable_cell(c) and c != core_c:
+				var pts := _iso_diamond_points(GameData.cell_to_world(c))
+				prep_overlay.draw_colored_polygon(pts, Color(0.95, 0.78, 0.35, 0.06))
+				prep_overlay.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.95, 0.78, 0.35, 0.28), 1.2)
 
 	# When demolish tool is active, mark removable structures with subtle target rings
 	if selected_tool == "sell":
@@ -1965,7 +2128,7 @@ func _draw() -> void:
 	# Overgrown post-human Hsinchu urban slate backdrop (covers any aspect ratio)
 	draw_rect(Rect2(-2000, -2000, 6000, 6000), Color(0.14, 0.15, 0.17))
 
-	var core_pos := GameData.cell_to_world(GameData.CORE_CELL)
+	var core_pos := GameData.cell_to_world(GameData.get_core_cell())
 	var ratio: float = clampf(core_hp / GameData.CORE_MAX_HP, 0.0, 1.0)
-	draw_rect(Rect2(core_pos.x - 68.0, core_pos.y - 175.0, 136.0, 12.0), Color(0.08, 0.06, 0.05, 0.9))
-	draw_rect(Rect2(core_pos.x - 68.0, core_pos.y - 175.0, 136.0 * ratio, 12.0), Color(0.32, 0.95, 0.48))
+	draw_rect(Rect2(core_pos.x - 68.0, core_pos.y - 90.0, 136.0, 12.0), Color(0.08, 0.06, 0.05, 0.9))
+	draw_rect(Rect2(core_pos.x - 68.0, core_pos.y - 90.0, 136.0 * ratio, 12.0), Color(0.32, 0.95, 0.48))
