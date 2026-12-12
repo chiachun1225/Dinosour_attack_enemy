@@ -417,20 +417,18 @@ static func get_spawn_cells() -> Array[Vector2i]:
 static func is_walkable_cell(cell: Vector2i) -> bool:
 	if not is_valid_cell(cell):
 		return false
-	# Road-only walkability for Stage 1 & 2 (all sidewalks, shops, grass & walls are sealed!)
-	# Central crossroads + northwest gate approach
-	if cell.x >= 4 and cell.x <= 15 and cell.y >= 10 and cell.y <= 15:
-		if cell.x <= 5 and cell.y == 10:
-			return false
+	# Road-only walkability (all sidewalks, shops, grass & walls are sealed!)
+	# Central crossroads + northwest temple gate approach
+	if cell.x >= 4 and cell.x <= 16 and cell.y >= 10 and cell.y <= 15:
 		return true
 	# Road 1: Top-Right avenue
-	if cell.x >= 16 and cell.y >= 9 and cell.y <= 14:
+	if cell.x >= 15 and cell.y >= 9 and cell.y <= 15:
 		return true
 	# Road 2: Bottom-Right avenue
-	if cell.x >= 14 and cell.x <= 18 and cell.y >= 15 and cell.y <= 20:
+	if cell.x >= 13 and cell.x <= 18 and cell.y >= 15 and cell.y <= 20:
 		return true
 	# Road 3: Bottom-Left avenue
-	if cell.x >= 6 and cell.x <= 11 and cell.y >= 16 and cell.y <= 20:
+	if cell.x >= 6 and cell.x <= 12 and cell.y >= 15 and cell.y <= 20:
 		return true
 	return false
 

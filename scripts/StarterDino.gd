@@ -17,6 +17,7 @@ var attack_timer: float = 0.0
 
 var has_move_target: bool = false
 var move_target: Vector2 = Vector2.ZERO
+var path_points: Array[Vector2] = []
 var is_resting: bool = false
 var rest_timer: float = 0.0
 const REST_DURATION: float = 5.0
@@ -65,15 +66,20 @@ func set_move_target(world_pos: Vector2) -> void:
 						best_d = d
 						best_c = wc
 		move_target = GameData.cell_to_world(best_c)
+	if main_ref and main_ref.has_method("find_road_path"):
+		path_points = main_ref.find_road_path(position, move_target)
+	else:
+		path_points = [move_target]
 	has_move_target = true
 	queue_redraw()
 
 func reset_for_prep(home_pos: Vector2) -> void:
-	position = home_pos + Vector2(0, 26)
+	position = home_pos
 	hp = max_hp
 	is_resting = false
 	rest_timer = 0.0
 	has_move_target = false
+	path_points.clear()
 	modulate = Color.WHITE
 	if sprite:
 		sprite.frame = 0
@@ -99,29 +105,33 @@ func _process(delta: float) -> void:
 
 	var move_vec: Vector2 = Vector2.ZERO
 	if has_move_target:
-		var diff: Vector2 = move_target - position
-		if diff.length() <= 12.0:
+		while not path_points.is_empty() and position.distance_to(path_points[0]) <= 14.0:
+			path_points.remove_at(0)
+		if path_points.is_empty():
 			has_move_target = false
 			queue_redraw()
 		else:
+			var diff: Vector2 = path_points[0] - position
 			move_vec = diff.normalized()
 			last_dir = move_vec
 			queue_redraw()
 
+	var cur_cell := GameData.world_to_cell(position)
+	var currently_stuck: bool = not GameData.is_walkable_cell(cur_cell)
 	var next_pos: Vector2 = position + move_vec * base_speed * delta
 	var iso_try_xy: Vector2 = GameData.screen_to_iso(next_pos)
 	var cell_xy := Vector2i(roundi(iso_try_xy.x), roundi(iso_try_xy.y))
-	if GameData.is_walkable_cell(cell_xy) and not main_ref.is_cell_blocked(cell_xy):
+	if currently_stuck or GameData.is_walkable_cell(cell_xy):
 		position = next_pos
 	else:
 		var iso_try_x: Vector2 = GameData.screen_to_iso(Vector2(next_pos.x, position.y))
 		var cell_x := Vector2i(roundi(iso_try_x.x), roundi(iso_try_x.y))
-		if GameData.is_walkable_cell(cell_x) and not main_ref.is_cell_blocked(cell_x):
+		if GameData.is_walkable_cell(cell_x):
 			position.x = next_pos.x
 
 		var iso_try_y: Vector2 = GameData.screen_to_iso(Vector2(position.x, next_pos.y))
 		var cell_y := Vector2i(roundi(iso_try_y.x), roundi(iso_try_y.y))
-		if GameData.is_walkable_cell(cell_y) and not main_ref.is_cell_blocked(cell_y):
+		if GameData.is_walkable_cell(cell_y):
 			position.y = next_pos.y
 
 	attack_timer = maxf(0.0, attack_timer - delta)

@@ -86,12 +86,13 @@ var btn_speed: Button
 var btn_sell: Button
 var game_speed: float = 1.0
 var sfx: SfxPlayer
-var title_overlay: ColorRect
 var overworld_overlay: Control
 var overworld_map_rect: TextureRect
 var overworld_btns: Array[Button] = []
 var overworld_info_lbl: Label
 var overworld_play_btn: Button
+var overworld_norm_btn: Button
+var overworld_hard_btn: Button
 var overworld_selected_idx: int = 0
 var rotate_overlay: ColorRect
 
@@ -108,6 +109,7 @@ func _ready() -> void:
 	_init_new_game()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
+	_refresh_overworld()
 
 func _build_scene_layers() -> void:
 	map_sprite = Sprite2D.new()
@@ -172,9 +174,10 @@ func _populate_iso_ground() -> void:
 		if map_sprite.texture:
 			var tw: float = float(map_sprite.texture.get_width())
 			var th: float = float(map_sprite.texture.get_height())
-			var s: float = maxf(3000.0 / maxf(1.0, tw), 1680.0 / maxf(1.0, th))
+			var s: float = maxf(3400.0 / maxf(1.0, tw), 1920.0 / maxf(1.0, th))
 			map_sprite.scale = Vector2(s, s)
 	_generate_chokepoints_and_flow(st.get("name_zh", ""))
+	_clamp_camera()
 
 func _generate_chokepoints_and_flow(_biome: String) -> void:
 	for ob in obstacle_nodes:
@@ -217,6 +220,50 @@ func get_flow_next_pos(world_pos: Vector2) -> Vector2:
 				best_d = nd
 				best_cell = nxt
 	return GameData.cell_to_world(best_cell)
+
+func find_road_path(from_world: Vector2, to_world: Vector2) -> Array[Vector2]:
+	var start_c := GameData.world_to_cell(from_world)
+	var end_c := GameData.world_to_cell(to_world)
+	if not GameData.is_walkable_cell(start_c):
+		var best_d: float = 1e9
+		for x in range(GameData.GRID_SIZE):
+			for y in range(GameData.GRID_SIZE):
+				var wc := Vector2i(x, y)
+				if GameData.is_walkable_cell(wc):
+					var d := from_world.distance_squared_to(GameData.cell_to_world(wc))
+					if d < best_d:
+						best_d = d
+						start_c = wc
+	if not GameData.is_walkable_cell(end_c):
+		return [to_world]
+	if start_c == end_c:
+		return [to_world]
+	var prev: Dictionary = {}
+	var q: Array[Vector2i] = [start_c]
+	prev[start_c] = start_c
+	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
+	var head: int = 0
+	var found: bool = false
+	while head < q.size():
+		var cur: Vector2i = q[head]
+		head += 1
+		if cur == end_c:
+			found = true
+			break
+		for dir in dirs:
+			var nxt: Vector2i = cur + dir
+			if GameData.is_walkable_cell(nxt) and not prev.has(nxt):
+				prev[nxt] = cur
+				q.append(nxt)
+	if not found:
+		return [to_world]
+	var rev: Array[Vector2] = []
+	var c: Vector2i = end_c
+	while c != start_c:
+		rev.append(to_world if c == end_c else GameData.cell_to_world(c))
+		c = prev[c]
+	rev.reverse()
+	return rev
 
 func _pick_biome_tile(c: Vector2i, biome: String, grass: Texture2D, dirt: Texture2D, stone: Texture2D, asphalt: Texture2D, asphalt_moss: Texture2D, railway: Texture2D, sidewalk: Texture2D, water: Texture2D, sand: Texture2D, rubble: Texture2D) -> Texture2D:
 	var h: int = absi(c.x * 31 + c.y * 17) % 10
@@ -682,86 +729,11 @@ func _build_hud() -> void:
 	btn_zout.pressed.connect(func(): _adjust_zoom(-0.18))
 	zoom_box.add_child(btn_zout)
 
-	# --- TITLE / ENTRY SCREEN WITH DIFFICULTY SELECTION ---
-	title_overlay = ColorRect.new()
-	title_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	title_overlay.color = Color(0.03, 0.05, 0.06, 0.72)
-	title_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	title_overlay.visible = true
-	ui_root.add_child(title_overlay)
-
-	var title_center := CenterContainer.new()
-	title_center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	title_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title_overlay.add_child(title_center)
-
-	var title_card := PanelContainer.new()
-	title_card.custom_minimum_size = Vector2(760, 0)
-	var t_sb := StyleBoxFlat.new()
-	t_sb.bg_color = Color(0.07, 0.09, 0.10, 0.94)
-	t_sb.border_color = Color(0.84, 0.72, 0.45, 0.92)
-	t_sb.set_border_width_all(3)
-	t_sb.set_corner_radius_all(20)
-	t_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
-	t_sb.shadow_size = 18
-	t_sb.content_margin_left = 36
-	t_sb.content_margin_right = 36
-	t_sb.content_margin_top = 32
-	t_sb.content_margin_bottom = 32
-	title_card.add_theme_stylebox_override("panel", t_sb)
-	title_center.add_child(title_card)
-
-	var t_vbox := VBoxContainer.new()
-	t_vbox.add_theme_constant_override("separation", 16)
-	title_card.add_child(t_vbox)
-
-	var t_badge := Label.new()
-	t_badge.text = "新竹末日遺跡生存戰  ·  2.5D 塔防 × 戰術採集"
-	t_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_badge.add_theme_font_size_override("font_size", 20)
-	t_badge.modulate = Color(0.55, 0.95, 0.72)
-	t_vbox.add_child(t_badge)
-
-	var t_title := Label.new()
-	t_title.text = "恐龍家園守衛戰"
-	t_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_title.add_theme_font_size_override("font_size", 54)
-	t_title.modulate = Color(0.99, 0.91, 0.66)
-	t_vbox.add_child(t_title)
-
-	t_vbox.add_child(HSeparator.new())
-
-	var t_desc := Label.new()
-	t_desc.text = "人類退場後的新竹廢墟，率領迅猛龍與收編頭目守衛最後家園！\n資源有限，戰鬥中點擊地面移動搶素材、佈陣迎戰十波龍潮。"
-	t_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	t_desc.add_theme_font_size_override("font_size", 21)
-	t_desc.modulate = Color(0.84, 0.89, 0.85)
-	t_vbox.add_child(t_desc)
-
-	var t_pick := Label.new()
-	t_pick.text = "選擇挑戰難度開始"
-	t_pick.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_pick.add_theme_font_size_override("font_size", 22)
-	t_pick.modulate = Color(0.95, 0.82, 0.46)
-	t_vbox.add_child(t_pick)
-
-	var diff_hbox := HBoxContainer.new()
-	diff_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	diff_hbox.add_theme_constant_override("separation", 22)
-	t_vbox.add_child(diff_hbox)
-
-	var btn_norm := _make_difficulty_btn("標準守衛（一般）", "初始 木材 130 / 礦石 80\n標準波次節奏 · 適合首次體驗", Color(0.45, 0.92, 0.68), "normal")
-	diff_hbox.add_child(btn_norm)
-
-	var btn_hard := _make_difficulty_btn("末日生存（困難）", "初始 木材 80 / 礦石 45\n敵軍 +45% 血量與密集攻勢", Color(1.0, 0.48, 0.38), "hard")
-	diff_hbox.add_child(btn_hard)
-
-	# --- 12-STAGE HSINCHU OVERWORLD MAP OVERLAY ---
+	# --- 12-STAGE HSINCHU OVERWORLD MAP OVERLAY (Starts here directly!) ---
 	overworld_overlay = Control.new()
 	overworld_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overworld_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	overworld_overlay.visible = false
+	overworld_overlay.visible = true
 	ui_root.add_child(overworld_overlay)
 
 	overworld_map_rect = TextureRect.new()
@@ -782,7 +754,7 @@ func _build_hud() -> void:
 	ov_top_hb.add_theme_constant_override("separation", 24)
 	ov_top.add_child(ov_top_hb)
 	var ov_title := Label.new()
-	ov_title.text = "大新竹 12 關卡作戰地圖  ·  點選圓圈節點出擊"
+	ov_title.text = "恐龍家園守衛戰 · 大新竹 12 關卡作戰地圖"
 	ov_title.add_theme_font_size_override("font_size", 28)
 	ov_title.modulate = Color(0.98, 0.90, 0.62)
 	ov_top_hb.add_child(ov_title)
@@ -808,29 +780,32 @@ func _build_hud() -> void:
 	ov_bot.offset_right = -24.0
 	overworld_overlay.add_child(ov_bot)
 	var ov_bot_hb := HBoxContainer.new()
-	ov_bot_hb.add_theme_constant_override("separation", 18)
+	ov_bot_hb.add_theme_constant_override("separation", 14)
 	ov_bot.add_child(ov_bot_hb)
 
 	overworld_info_lbl = Label.new()
 	overworld_info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	overworld_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	overworld_info_lbl.add_theme_font_size_override("font_size", 21)
+	overworld_info_lbl.add_theme_font_size_override("font_size", 20)
 	ov_bot_hb.add_child(overworld_info_lbl)
 
-	var ov_diff_btn := Button.new()
-	ov_diff_btn.text = "切換難度"
-	ov_diff_btn.custom_minimum_size = Vector2(150, 72)
-	ov_diff_btn.add_theme_font_size_override("font_size", 22)
-	ov_diff_btn.pressed.connect(func():
-		overworld_overlay.visible = false
-		if title_overlay:
-			title_overlay.visible = true
-	)
-	ov_bot_hb.add_child(ov_diff_btn)
+	overworld_norm_btn = Button.new()
+	overworld_norm_btn.text = "標準守衛\n(一般)"
+	overworld_norm_btn.custom_minimum_size = Vector2(138, 76)
+	overworld_norm_btn.add_theme_font_size_override("font_size", 19)
+	overworld_norm_btn.pressed.connect(func(): _set_overworld_difficulty("normal"))
+	ov_bot_hb.add_child(overworld_norm_btn)
+
+	overworld_hard_btn = Button.new()
+	overworld_hard_btn.text = "末日生存\n(困難)"
+	overworld_hard_btn.custom_minimum_size = Vector2(138, 76)
+	overworld_hard_btn.add_theme_font_size_override("font_size", 19)
+	overworld_hard_btn.pressed.connect(func(): _set_overworld_difficulty("hard"))
+	ov_bot_hb.add_child(overworld_hard_btn)
 
 	overworld_play_btn = Button.new()
 	overworld_play_btn.text = "出擊第 01 關"
-	overworld_play_btn.custom_minimum_size = Vector2(220, 72)
+	overworld_play_btn.custom_minimum_size = Vector2(210, 76)
 	overworld_play_btn.add_theme_font_size_override("font_size", 24)
 	overworld_play_btn.modulate = Color(0.55, 1.0, 0.72)
 	overworld_play_btn.pressed.connect(func(): _launch_stage(overworld_selected_idx))
@@ -890,56 +865,27 @@ func _build_hud() -> void:
 	rot_desc.modulate = Color(0.80, 0.86, 0.82)
 	rot_vbox.add_child(rot_desc)
 
-func _make_difficulty_btn(title_txt: String, desc_txt: String, accent: Color, mode: String) -> Button:
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(324, 138)
-	btn.pressed.connect(func(): _start_with_difficulty(mode))
-
-	var m := MarginContainer.new()
-	m.set_anchors_preset(Control.PRESET_FULL_RECT)
-	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	m.add_theme_constant_override("margin_left", 16)
-	m.add_theme_constant_override("margin_right", 16)
-	m.add_theme_constant_override("margin_top", 14)
-	m.add_theme_constant_override("margin_bottom", 14)
-	btn.add_child(m)
-
-	var vb := VBoxContainer.new()
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_theme_constant_override("separation", 8)
-	m.add_child(vb)
-
-	var lt := Label.new()
-	lt.text = title_txt
-	lt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lt.add_theme_font_size_override("font_size", 26)
-	lt.modulate = accent
-	lt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(lt)
-
-	var ld := Label.new()
-	ld.text = desc_txt
-	ld.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ld.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ld.add_theme_font_size_override("font_size", 18)
-	ld.modulate = Color(0.86, 0.90, 0.86)
-	ld.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(ld)
-	return btn
-
-func _start_with_difficulty(mode: String) -> void:
+func _set_overworld_difficulty(mode: String) -> void:
 	GameData.difficulty_mode = mode
-	if title_overlay:
-		title_overlay.visible = false
-	play_sfx("ui_click", -2.0, 0.0)
-	overworld_selected_idx = mini(GameData.unlocked_stage_idx, 1)
+	play_sfx("ui_click", -2.0, 0.03)
 	_refresh_overworld()
-	if overworld_overlay:
-		overworld_overlay.visible = true
 
 func _refresh_overworld() -> void:
 	_layout_overworld_nodes()
+	if overworld_norm_btn:
+		if GameData.difficulty_mode == "normal":
+			_apply_selected_style(overworld_norm_btn, Color(0.38, 1.0, 0.68, 1.0), Color(0.11, 0.27, 0.20, 0.96))
+		else:
+			overworld_norm_btn.remove_theme_stylebox_override("normal")
+			overworld_norm_btn.remove_theme_stylebox_override("hover")
+			overworld_norm_btn.remove_theme_stylebox_override("pressed")
+	if overworld_hard_btn:
+		if GameData.difficulty_mode == "hard":
+			_apply_selected_style(overworld_hard_btn, Color(1.0, 0.42, 0.35, 1.0), Color(0.30, 0.11, 0.11, 0.96))
+		else:
+			overworld_hard_btn.remove_theme_stylebox_override("normal")
+			overworld_hard_btn.remove_theme_stylebox_override("hover")
+			overworld_hard_btn.remove_theme_stylebox_override("pressed")
 	for i in range(overworld_btns.size()):
 		var b := overworld_btns[i]
 		var st_d: Dictionary = GameData.STAGES[i]
@@ -991,7 +937,8 @@ func _update_overworld_info() -> void:
 	var unlocked: bool = (overworld_selected_idx <= GameData.unlocked_stage_idx) and bool(st_d.get("implemented", false))
 	var status_txt := "【已開放】" if unlocked else ("【敬請期待】" if not bool(st_d.get("implemented", false)) else "【需先通關前一關】")
 	if overworld_info_lbl:
-		overworld_info_lbl.text = "第 %02d 關 · %s（%s）%s\n%s" % [int(st_d["num"]), st_d["name_zh"], st_d["area_zh"], status_txt, st_d["desc_zh"]]
+		var diff_str := "標準守衛" if GameData.difficulty_mode == "normal" else "末日生存（困難）"
+		overworld_info_lbl.text = "第 %02d 關 · %s（%s）%s ｜ 難度：%s\n%s" % [int(st_d["num"]), st_d["name_zh"], st_d["area_zh"], status_txt, diff_str, st_d["desc_zh"]]
 	if overworld_play_btn:
 		overworld_play_btn.disabled = not unlocked
 		overworld_play_btn.text = "出擊第 %02d 關" % int(st_d["num"]) if unlocked else "尚未開放"
@@ -1020,12 +967,30 @@ func play_sfx(sound_name: String, vol_offset: float = 0.0, pitch_jitter: float =
 	if sfx:
 		sfx.play(sound_name, vol_offset, pitch_jitter)
 
+func _clamp_camera() -> void:
+	if cam == null or map_sprite == null or map_sprite.texture == null:
+		return
+	var vis: Vector2 = get_viewport().get_visible_rect().size
+	var map_sz: Vector2 = map_sprite.texture.get_size() * map_sprite.scale
+	var min_zoom: float = maxf(0.55, maxf(vis.x / maxf(1.0, map_sz.x), vis.y / maxf(1.0, map_sz.y)))
+	if cam.zoom.x < min_zoom:
+		cam.zoom = Vector2(min_zoom, min_zoom)
+	var half_vis: Vector2 = (vis * 0.5) / maxf(0.1, cam.zoom.x)
+	var map_half: Vector2 = map_sz * 0.5
+	var min_x: float = map_sprite.position.x - map_half.x + half_vis.x
+	var max_x: float = map_sprite.position.x + map_half.x - half_vis.x
+	var min_y: float = map_sprite.position.y - map_half.y + half_vis.y
+	var max_y: float = map_sprite.position.y + map_half.y - half_vis.y
+	cam.position.x = map_sprite.position.x if min_x > max_x else clampf(cam.position.x, min_x, max_x)
+	cam.position.y = map_sprite.position.y if min_y > max_y else clampf(cam.position.y, min_y, max_y)
+
 func _adjust_zoom(delta_z: float) -> void:
 	if cam == null:
 		return
 	user_zoom_set = true
 	var z: float = clampf(cam.zoom.x + delta_z, 0.55, 2.40)
 	cam.zoom = Vector2(z, z)
+	_clamp_camera()
 
 func _draw_rotate_icon(ctrl: Control) -> void:
 	var c := ctrl.size * 0.5
@@ -1185,6 +1150,7 @@ func _apply_responsive_layout() -> void:
 			zoom_box.offset_right = -(safe_r + 20.0) if in_combat else -(safe_r + side_w + 20.0)
 			zoom_box.offset_top = 108.0
 			zoom_box.offset_bottom = 318.0
+	_clamp_camera()
 
 func _init_new_game() -> void:
 	for t in placed_towers.values():
@@ -1528,17 +1494,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				user_zoom_set = true
 				var z: float = clampf(cam.zoom.x * factor, 0.55, 2.40)
 				cam.zoom = Vector2(z, z)
+				_clamp_camera()
 			last_pinch_dist = dist
 		elif touch_points.size() == 1 and not was_pinching and current_phase == GameData.Phase.PREP:
 			if event.position.distance_to(press_screen_pos) > 12.0:
 				press_dragged = true
 			cam.position -= event.relative / cam.zoom.x
-			cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
-			cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
+			_clamp_camera()
 	elif event is InputEventMagnifyGesture and cam:
 		user_zoom_set = true
 		var z: float = clampf(cam.zoom.x * event.factor, 0.55, 2.40)
 		cam.zoom = Vector2(z, z)
+		_clamp_camera()
 	elif event is InputEventMouseButton and cam:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			_adjust_zoom(0.10)
@@ -1556,7 +1523,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var should_click: bool = left_mouse_down and (not press_dragged) and (not was_pinching) and (not touch_had_multi) and dist_ok
 				left_mouse_down = false
 				press_dragged = false
-				if should_click and not (rotate_overlay and rotate_overlay.visible) and not (overworld_overlay and overworld_overlay.visible) and not (title_overlay and title_overlay.visible) and not modal_panel.visible:
+				if should_click and not (rotate_overlay and rotate_overlay.visible) and not (overworld_overlay and overworld_overlay.visible) and not modal_panel.visible:
 					var world_pos := get_global_mouse_position()
 					if current_phase == GameData.Phase.PREP:
 						var is_demolish: bool = (selected_tool == "sell")
@@ -1569,16 +1536,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and cam and current_phase == GameData.Phase.PREP:
 		if cam_dragging:
 			cam.position -= event.relative / cam.zoom.x
-			cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
-			cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
+			_clamp_camera()
 		elif left_mouse_down and touch_points.is_empty():
 			if press_dragged or event.position.distance_to(press_screen_pos) > 14.0:
 				press_dragged = true
 				cam.position -= event.relative / cam.zoom.x
-				cam.position.x = clampf(cam.position.x, 700.0, 1860.0)
-				cam.position.y = clampf(cam.position.y, 400.0, 1040.0)
+				_clamp_camera()
 
-	if (rotate_overlay and rotate_overlay.visible) or (overworld_overlay and overworld_overlay.visible) or (title_overlay and title_overlay.visible):
+	if (rotate_overlay and rotate_overlay.visible) or (overworld_overlay and overworld_overlay.visible):
 		return
 
 	if modal_panel.visible:
