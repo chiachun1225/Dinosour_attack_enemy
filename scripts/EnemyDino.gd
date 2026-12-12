@@ -148,7 +148,7 @@ func take_damage(amount: float, silent: bool = false) -> void:
 	if hp <= 0.0:
 		hp = 0.0
 		if main_ref and main_ref.has_method("spawn_fx"):
-			main_ref.spawn_fx(position, Color(1.0, 0.45, 0.2), 82.0 if is_boss else 48.0, true)
+			main_ref.spawn_fx(position, Color(1.0, 0.45, 0.2), 82.0 if is_boss else 48.0, true, "VFX_Explosion_Medium")
 		if main_ref and main_ref.has_method("play_sfx"):
 			main_ref.play_sfx("explosion", 1.0 if is_boss else -3.0)
 		if is_boss and main_ref and main_ref.has_method("shake_camera"):

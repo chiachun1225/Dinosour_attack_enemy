@@ -1,0 +1,39 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/vfx/VFX_Effect.gd" id="1_script"]
+[ext_resource type="Shader" path="res://shaders/vfx/VFX_Shockwave_Ring.gdshader" id="2_ring_shader"]
+[ext_resource type="Texture2D" path="res://assets/vfx_textures/VFX_Ring_Mask.png" id="3_ring_tex"]
+[ext_resource type="Texture2D" path="res://assets/vfx_textures/VFX_Star_Glint.png" id="4_part_tex"]
+[ext_resource type="Material" path="res://resources/vfx_materials/VFX_AOE_Ring_Mat.tres" id="5_part_mat"]
+[ext_resource type="AudioStream" path="res://assets/vfx_audio/VFX_AOE_Ring.wav" id="6_sfx"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ring"]
+shader = ExtResource("2_ring_shader")
+shader_parameter/progress = 0.0
+shader_parameter/ring_width = 0.11
+shader_parameter/inner_fill = 0.28
+shader_parameter/spoke_count = 12.0
+
+[node name="VFX_AOE_Ring" type="Node2D"]
+script = ExtResource("1_script")
+effect_id = "VFX_AOE_Ring"
+duration = 0.46
+base_radius = 60.0
+
+[node name="RingSprite" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_ring")
+scale = Vector2(1, 0.55)
+texture = ExtResource("3_ring_tex")
+
+[node name="Particles" type="GPUParticles2D" parent="."]
+emitting = false
+amount = 12
+texture = ExtResource("4_part_tex")
+lifetime = 0.44
+one_shot = true
+explosiveness = 0.85
+process_material = ExtResource("5_part_mat")
+
+[node name="SfxPlayer" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("6_sfx")
+volume_db = -6.0

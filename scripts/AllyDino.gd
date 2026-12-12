@@ -125,7 +125,7 @@ func _try_cast_skill(dmg_mult: float) -> bool:
 				e.take_damage(attack_damage * 1.8 * dmg_mult)
 				e.apply_stun(1.5)
 				e.apply_knockback(position, 34.0)
-			main_ref.spawn_fx(target.position, Color(1.0, 0.65, 0.2), 75.0, true)
+			main_ref.spawn_fx(target.position, Color(1.0, 0.65, 0.2), 75.0, true, "VFX_Explosion_Medium")
 			return true
 		"brachiosaurus":
 			main_ref.heal_allies_in_radius(position, 200.0, 36.0)
@@ -173,7 +173,7 @@ func _try_cast_skill(dmg_mult: float) -> bool:
 			for e in main_ref.get_enemies_in_radius(target.position, 130.0):
 				e.take_damage(attack_damage * 2.6 * dmg_mult)
 				e.apply_stun(1.2)
-			main_ref.spawn_fx(target.position, Color(0.95, 0.25, 0.2), 130.0, true)
+			main_ref.spawn_fx(target.position, Color(0.95, 0.25, 0.2), 130.0, true, "VFX_Explosion_Medium")
 			return true
 	return false
 

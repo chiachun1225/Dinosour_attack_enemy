@@ -95,7 +95,7 @@ func _process(delta: float) -> void:
 			main_ref.spawn_projectile(position + Vector2(0, -34), target, target.position, 680.0, 130.0, Color(0.95, 0.58, 0.22), 18.0, true, func(hit_pos: Vector2, _hit_node: Node2D):
 				for enemy in main_ref.get_enemies_in_radius(hit_pos, aoe_val):
 					enemy.take_damage(dmg_val)
-				main_ref.spawn_fx(hit_pos, Color(1.0, 0.52, 0.18), aoe_val, true)
+				main_ref.spawn_fx(hit_pos, Color(1.0, 0.52, 0.18), aoe_val, true, "VFX_Explosion_Medium")
 				main_ref.play_sfx("explosion", 0.0)
 				main_ref.shake_camera(10.0)
 			)
@@ -107,7 +107,7 @@ func _process(delta: float) -> void:
 			for enemy in nearby:
 				enemy.take_damage(damage)
 				enemy.apply_slow(1.2)
-			main_ref.spawn_fx(position, Color(0.92, 0.68, 0.32), attack_range * 0.9)
+			main_ref.spawn_fx(position, Color(0.92, 0.68, 0.32), attack_range * 0.9, false, "VFX_AOE_Ring")
 			main_ref.play_sfx("hit", -3.0)
 	elif tower_id == "totem":
 		cd_timer = cooldown

@@ -10,6 +10,7 @@ const TowerScript = preload("res://scripts/Tower.gd")
 const AllyDinoScript = preload("res://scripts/AllyDino.gd")
 const ResourceNodeScript = preload("res://scripts/ResourceNode.gd")
 const EffectPulseScript = preload("res://scripts/EffectPulse.gd")
+const VFXPoolScript = preload("res://scripts/vfx/VFX_Pool.gd")
 const ProjectileScript = preload("res://scripts/Projectile.gd")
 const FloatingTextScript = preload("res://scripts/FloatingText.gd")
 const SfxScript = preload("res://scripts/Sfx.gd")
@@ -52,6 +53,7 @@ var map_sprite: Sprite2D
 var prep_overlay: Node2D
 var entities_layer: Node2D
 var fx_layer: Node2D
+var vfx_pool: Node2D
 var starter_dino: Node2D
 var core_node: Node2D
 var core_sprite: Sprite2D
@@ -152,6 +154,8 @@ func _build_scene_layers() -> void:
 
 	fx_layer = Node2D.new()
 	add_child(fx_layer)
+	vfx_pool = VFXPoolScript.new()
+	fx_layer.add_child(vfx_pool)
 	_spawn_hsinchu_wind_particles()
 
 	starter_dino = StarterDinoScript.new()
@@ -1762,7 +1766,7 @@ func _unhandled_input(event: InputEvent) -> void:
 							_handle_cell_left_click(cell)
 					elif current_phase == GameData.Phase.COMBAT and starter_dino:
 						starter_dino.set_move_target(world_pos)
-						spawn_fx(starter_dino.move_target, Color(0.35, 0.98, 0.72), 28.0, true)
+						spawn_fx(starter_dino.move_target, Color(0.35, 0.98, 0.72), 28.0, true, "VFX_AOE_Ring")
 	elif event is InputEventMouseMotion and cam and current_phase == GameData.Phase.PREP:
 		if cam_dragging:
 			cam.position -= event.relative / cam.zoom.x
@@ -1782,7 +1786,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if current_phase == GameData.Phase.COMBAT:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and starter_dino:
 			starter_dino.set_move_target(get_global_mouse_position())
-			spawn_fx(starter_dino.move_target, Color(0.35, 0.98, 0.72), 28.0, true)
+			spawn_fx(starter_dino.move_target, Color(0.35, 0.98, 0.72), 28.0, true, "VFX_AOE_Ring")
 		return
 
 	if current_phase != GameData.Phase.PREP:
@@ -1846,7 +1850,7 @@ func _handle_cell_left_click(cell: Vector2i) -> void:
 		entities_layer.add_child(tower)
 		placed_towers[cell] = tower
 		play_sfx("build")
-		spawn_fx(tower.position, Color(0.45, 0.95, 0.65), 38.0, true)
+		spawn_fx(tower.position, Color(0.45, 0.95, 0.65), 38.0, true, "VFX_Loot_Pickup")
 		_refresh_ui()
 		queue_redraw()
 	elif selected_tool.begins_with("dino:"):
@@ -1873,7 +1877,7 @@ func _handle_cell_left_click(cell: Vector2i) -> void:
 		entities_layer.add_child(ally)
 		placed_dinos[cell] = ally
 		play_sfx("build")
-		spawn_fx(ally.position, Color(0.45, 0.85, 1.0), 42.0, true)
+		spawn_fx(ally.position, Color(0.45, 0.85, 1.0), 42.0, true, "VFX_Loot_Pickup")
 		_refresh_ui()
 		queue_redraw()
 
@@ -2033,10 +2037,10 @@ func _on_resource_collected(res_type: String, amount: int) -> void:
 	play_sfx("pickup", 0.0, 0.04)
 	if res_type == "wood":
 		wood += amount
-		spawn_fx(starter_dino.position, Color(1.0, 0.80, 0.28), 48.0, true)
+		spawn_fx(starter_dino.position, Color(1.0, 0.80, 0.28), 48.0, true, "VFX_Loot_Pickup")
 	else:
 		ore += amount
-		spawn_fx(starter_dino.position, Color(0.35, 0.90, 1.0), 48.0, true)
+		spawn_fx(starter_dino.position, Color(0.35, 0.90, 1.0), 48.0, true, "VFX_Loot_Pickup")
 	lbl_wood.text = "%d" % wood
 	lbl_ore.text = "%d" % ore
 
@@ -2242,11 +2246,22 @@ func shield_allies_in_radius(pos: Vector2, radius: float, duration: float) -> vo
 		if is_instance_valid(t) and pos.distance_to(t.position) <= radius:
 			t.apply_shield(duration)
 
-func spawn_fx(pos: Vector2, col: Color, radius: float, filled: bool = false) -> void:
-	var fx := EffectPulseScript.new()
-	fx.setup(col, radius * 1.45, 0.34, filled)
-	fx.position = pos
-	fx_layer.add_child(fx)
+func spawn_fx(pos: Vector2, col: Color, radius: float, filled: bool = false, kind: String = "") -> void:
+	var vfx_id: String = kind
+	if vfx_id == "":
+		if not filled and radius <= 45.0:
+			vfx_id = "VFX_Hit_Spark"
+		elif filled and radius <= 36.0:
+			vfx_id = "VFX_Hit_Spark"
+		else:
+			vfx_id = "VFX_AOE_Ring"
+	if vfx_pool:
+		vfx_pool.call("spawn", vfx_id, pos, col, radius, false)
+	else:
+		var fx := EffectPulseScript.new()
+		fx.setup(col, radius * 1.45, 0.34, filled)
+		fx.position = pos
+		fx_layer.add_child(fx)
 
 func spawn_projectile(start_pos: Vector2, target_node: Node2D, fallback_pos: Vector2, speed: float, arc_h: float, col: Color, rad: float, is_arrow: bool, on_hit: Callable) -> void:
 	var proj := ProjectileScript.new()
