@@ -9,33 +9,33 @@
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_core"]
 shader = ExtResource("2_shader")
-shader_parameter/core_whiteness = 0.72
-shader_parameter/glow_boost = 1.35
+shader_parameter/core_whiteness = 0.74
+shader_parameter/glow_boost = 1.4
 
 [node name="VFX_Projectile_FlameArrow" type="Node2D"]
 script = ExtResource("1_script")
 effect_id = "VFX_Projectile_FlameArrow"
-duration = 0.36
-base_radius = 48.0
+duration = 0.72
+base_radius = 56.0
 default_tint = Color(1, 0.37, 0.12, 1)
+particle_delay_ratio = 0.24
 
 [node name="MainSprite" type="Sprite2D" parent="."]
 material = SubResource("ShaderMaterial_core")
-position = Vector2(0, -20)
-scale = Vector2(1.2, 1.2)
+position = Vector2(0, -28)
 texture = ExtResource("3_sheet")
-hframes = 6
+hframes = 10
 
 [node name="Particles" type="GPUParticles2D" parent="."]
-position = Vector2(0, -20)
+position = Vector2(0, -28)
 emitting = false
-amount = 12
+amount = 20
 texture = ExtResource("4_part_tex")
-lifetime = 0.32
+lifetime = 0.42
 one_shot = true
-explosiveness = 0.88
+explosiveness = 0.86
 process_material = ExtResource("5_part_mat")
 
 [node name="SfxPlayer" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("6_sfx")
-volume_db = -6.0
+volume_db = -5.5

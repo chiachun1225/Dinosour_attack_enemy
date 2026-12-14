@@ -2,7 +2,7 @@ extends Node2D
 class_name VFXEffect
 
 ## Reusable, engine-decoupled combat VFX playback controller.
-## Emits `finished` on completion and supports zero-allocation object pooling.
+## Supports multi-stage spell choreography (magic seal buildup -> delayed particle eruption -> fade).
 
 signal finished(effect: Node2D)
 
@@ -12,10 +12,12 @@ signal finished(effect: Node2D)
 @export var default_tint: Color = Color.WHITE
 @export var random_rotation: bool = false
 @export var isometric_ring_squash: float = 0.55
+@export var particle_delay_ratio: float = 0.0
 
 var pooled: bool = false
 var elapsed: float = 0.0
 var is_playing: bool = false
+var _particles_fired: bool = false
 
 @onready var main_sprite: Sprite2D = get_node_or_null("MainSprite")
 @onready var ring_sprite: Sprite2D = get_node_or_null("RingSprite")
@@ -48,6 +50,7 @@ func play_effect(tint: Color = Color(-1.0, -1.0, -1.0, -1.0), target_radius: flo
 	_bind_nodes()
 	elapsed = 0.0
 	is_playing = true
+	_particles_fired = false
 	visible = true
 	modulate = default_tint if tint.a < 0.0 else tint
 
@@ -70,16 +73,19 @@ func play_effect(tint: Color = Color(-1.0, -1.0, -1.0, -1.0), target_radius: flo
 
 	if particles:
 		particles.emitting = false
-		particles.restart()
+		if particle_delay_ratio <= 0.001:
+			_particles_fired = true
+			particles.restart()
 
 	if play_sound and audio_player and audio_player.is_inside_tree() and audio_player.stream != null:
-		audio_player.pitch_scale = randf_range(0.94, 1.06)
+		audio_player.pitch_scale = randf_range(0.95, 1.05)
 		audio_player.play()
 
 	set_process(true)
 
 func reset_for_pool() -> void:
 	is_playing = false
+	_particles_fired = false
 	visible = false
 	set_process(false)
 	if particles:
@@ -90,6 +96,10 @@ func _process(delta: float) -> void:
 		return
 	elapsed += delta
 	var t: float = clampf(elapsed / maxf(0.05, duration), 0.0, 1.0)
+
+	if not _particles_fired and particles and t >= particle_delay_ratio:
+		_particles_fired = true
+		particles.restart()
 
 	if main_sprite and main_sprite.hframes > 1:
 		var total_frames: int = main_sprite.hframes * main_sprite.vframes

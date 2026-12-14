@@ -21,31 +21,32 @@ shader_parameter/facet_density = 9.0
 [node name="VFX_Shield_HolyBarrier" type="Node2D"]
 script = ExtResource("1_script")
 effect_id = "VFX_Shield_HolyBarrier"
-duration = 0.64
-base_radius = 54.0
+duration = 0.92
+base_radius = 56.0
 default_tint = Color(0.62, 0.91, 1, 1)
+particle_delay_ratio = 0.22
 
 [node name="RingSprite" type="Sprite2D" parent="."]
 material = SubResource("ShaderMaterial_ring")
-scale = Vector2(1, 0.55)
+scale = Vector2(1.2, 0.65)
 texture = ExtResource("4_mask_tex")
 
 [node name="DomeSprite" type="Sprite2D" parent="."]
 material = SubResource("ShaderMaterial_dome")
-position = Vector2(0, -24)
-scale = Vector2(0.95, 0.95)
+position = Vector2(0, -28)
+scale = Vector2(1.12, 1.12)
 texture = ExtResource("4_mask_tex")
 
 [node name="Particles" type="GPUParticles2D" parent="."]
-position = Vector2(0, -22)
+position = Vector2(0, -24)
 emitting = false
-amount = 10
+amount = 18
 texture = ExtResource("5_part_tex")
-lifetime = 0.58
+lifetime = 0.62
 one_shot = true
 explosiveness = 0.8
 process_material = ExtResource("6_part_mat")
 
 [node name="SfxPlayer" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("7_sfx")
-volume_db = -6.0
+volume_db = -5.5
