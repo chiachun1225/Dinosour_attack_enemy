@@ -22,6 +22,21 @@ static var unlocked_by_diff: Dictionary = {"normal": 0, "hard": 0}
 static var cleared_stages: Dictionary = {"normal": {}, "hard": {}}
 static var tex_cache: Dictionary = {}
 
+func _ready() -> void:
+	SaveManager.load_progress()
+
+static func set_difficulty(mode: String) -> void:
+	if DIFFICULTIES.has(mode):
+		difficulty_mode = mode
+		SaveManager.save_progress()
+
+static func mark_stage_cleared(stage_idx: int, mode: String) -> void:
+	if not cleared_stages.has(mode):
+		cleared_stages[mode] = {}
+	cleared_stages[mode][stage_idx] = true
+	unlocked_by_diff[mode] = maxi(int(unlocked_by_diff.get(mode, 0)), stage_idx + 1)
+	SaveManager.save_progress()
+
 static func get_tex(path: String) -> Texture2D:
 	if path == "":
 		return null
@@ -396,6 +411,14 @@ const STAGES: Array = [
 		"overworld_pos": Vector2(0.368, 0.503),
 		"core_cell": Vector2i(4, 11),
 		"core_cells": [Vector2i(4, 10), Vector2i(4, 11), Vector2i(4, 12), Vector2i(5, 10), Vector2i(5, 11)],
+		"spawn_cells": [Vector2i(20, 11), Vector2i(16, 20), Vector2i(8, 20)],
+		"walkable_rects": [
+			Rect2i(4, 10, 13, 6),   # Central crossroads + temple gate approach (x:4..16, y:10..15)
+			Rect2i(15, 9, 6, 7),    # Road 1: Top-Right avenue (x:15..20, y:9..15)
+			Rect2i(13, 15, 6, 6),   # Road 2: Bottom-Right avenue (x:13..18, y:15..20)
+			Rect2i(6, 15, 7, 6),    # Road 3: Bottom-Left avenue (x:6..12, y:15..20)
+		],
+		"buildable_rect": Rect2i(7, 11, 7, 5), # x:7..13, y:11..15
 		"solo_mode": true,
 		"implemented": true,
 		"recruit_dino": "dilophosaurus",
@@ -412,6 +435,14 @@ const STAGES: Array = [
 		"overworld_pos": Vector2(0.394, 0.543),
 		"core_cell": Vector2i(5, 11),
 		"core_cells": [Vector2i(4, 11), Vector2i(5, 10), Vector2i(5, 11), Vector2i(5, 12), Vector2i(6, 11)],
+		"spawn_cells": [Vector2i(20, 11), Vector2i(16, 20), Vector2i(8, 20)],
+		"walkable_rects": [
+			Rect2i(4, 10, 13, 6),
+			Rect2i(15, 9, 6, 7),
+			Rect2i(13, 15, 6, 6),
+			Rect2i(6, 15, 7, 6),
+		],
+		"buildable_rect": Rect2i(7, 11, 7, 5),
 		"solo_mode": false,
 		"implemented": true,
 		"recruit_dino": "pachycephalosaurus",
@@ -462,24 +493,33 @@ static func get_nearest_core_world(from_pos: Vector2) -> Vector2:
 	return best_pos
 
 static func get_spawn_cells() -> Array[Vector2i]:
-	return [Vector2i(20, 11), Vector2i(16, 20), Vector2i(8, 20)]
+	var raw: Array = get_stage().get("spawn_cells", [Vector2i(20, 11), Vector2i(16, 20), Vector2i(8, 20)])
+	var out: Array[Vector2i] = []
+	for c in raw:
+		if c is Vector2i:
+			out.append(c)
+	if out.is_empty():
+		return [Vector2i(20, 11), Vector2i(16, 20), Vector2i(8, 20)]
+	return out
 
 static func is_walkable_cell(cell: Vector2i) -> bool:
 	if not is_valid_cell(cell):
 		return false
 	if get_core_cells().has(cell):
 		return true
-	# Road-only walkability (all sidewalks, shops, grass & walls are sealed!)
-	# Central crossroads + northwest temple gate approach
+	var rects: Array = get_stage().get("walkable_rects", [])
+	if not rects.is_empty():
+		for r in rects:
+			if r is Rect2i and (r as Rect2i).has_point(cell):
+				return true
+		return false
+	# Fallback default crossroads layout
 	if cell.x >= 4 and cell.x <= 16 and cell.y >= 10 and cell.y <= 15:
 		return true
-	# Road 1: Top-Right avenue
 	if cell.x >= 15 and cell.y >= 9 and cell.y <= 15:
 		return true
-	# Road 2: Bottom-Right avenue
 	if cell.x >= 13 and cell.x <= 18 and cell.y >= 15 and cell.y <= 20:
 		return true
-	# Road 3: Bottom-Left avenue
 	if cell.x >= 6 and cell.x <= 12 and cell.y >= 15 and cell.y <= 20:
 		return true
 	return false
@@ -487,5 +527,7 @@ static func is_walkable_cell(cell: Vector2i) -> bool:
 static func is_buildable_cell(cell: Vector2i) -> bool:
 	if not is_walkable_cell(cell) or get_core_cells().has(cell):
 		return false
-	# Only the central crossroads plaza is buildable
+	var brect = get_stage().get("buildable_rect", Rect2i(7, 11, 7, 5))
+	if brect is Rect2i:
+		return (brect as Rect2i).has_point(cell)
 	return cell.x >= 7 and cell.x <= 13 and cell.y >= 11 and cell.y <= 15

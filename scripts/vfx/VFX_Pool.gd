@@ -46,6 +46,13 @@ func _ensure_initialized() -> void:
 		_ensure_packed(id)
 		_prewarm(id, 3)
 
+func warmup_gpu(world_pos: Vector2) -> void:
+	_ensure_initialized()
+	# Play 1 nearly-invisible pass of each core VFX during startup/intro
+	# so WebGL compiles GPUParticles2D + ShaderMaterial pipelines before combat.
+	for id in PREWARM_IDS:
+		spawn(id, world_pos, Color(1.0, 1.0, 1.0, 0.01), 6.0, false)
+
 func _ensure_packed(effect_id: String) -> PackedScene:
 	if _packed_cache.has(effect_id):
 		return _packed_cache[effect_id]

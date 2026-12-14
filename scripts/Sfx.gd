@@ -11,6 +11,10 @@ var streams: Dictionary = {}
 var pool: Array[AudioStreamPlayer] = []
 var pool_idx: int = 0
 var last_played_ms: Dictionary = {}
+var _build_queue: Array[String] = [
+	"ui_click", "wave_start", "build", "shoot_sniper", "shoot_cannon",
+	"hit", "explosion", "pickup", "demolish", "heal", "victory",
+]
 
 func _ready() -> void:
 	for i in range(POOL_SIZE):
@@ -18,9 +22,34 @@ func _ready() -> void:
 		p.volume_db = -6.0
 		add_child(p)
 		pool.append(p)
-	_build_all_streams()
+	# Synthesize 1 stream per frame during startup/intro so WebGL boot doesn't stall
+	set_process(true)
+
+func _process(_delta: float) -> void:
+	if _build_queue.is_empty():
+		set_process(false)
+		return
+	var next_name: String = _build_queue.pop_front()
+	_ensure_stream(next_name)
+
+func _ensure_stream(sound_name: String) -> void:
+	if streams.has(sound_name):
+		return
+	match sound_name:
+		"shoot_sniper": streams[sound_name] = _gen_sweep(0.10, 980.0, 240.0, 0.25, 0.65)
+		"shoot_cannon": streams[sound_name] = _gen_sweep(0.19, 190.0, 46.0, 0.45, 0.85)
+		"hit":          streams[sound_name] = _gen_sweep(0.075, 290.0, 95.0, 0.30, 0.55)
+		"explosion":    streams[sound_name] = _gen_explosion(0.36)
+		"pickup":       streams[sound_name] = _gen_arpeggio([784.0, 1174.66], 0.11, 0.65)
+		"build":        streams[sound_name] = _gen_arpeggio([440.0, 659.25], 0.065, 0.55)
+		"ui_click":     streams[sound_name] = _gen_arpeggio([680.0, 1020.0], 0.04, 0.45)
+		"demolish":     streams[sound_name] = _gen_sweep(0.14, 520.0, 190.0, 0.15, 0.50)
+		"heal":         streams[sound_name] = _gen_arpeggio([659.25, 880.0], 0.09, 0.40)
+		"wave_start":   streams[sound_name] = _gen_horn(0.55)
+		"victory":      streams[sound_name] = _gen_arpeggio([523.25, 659.25, 783.99, 1046.5], 0.11, 0.65)
 
 func play(sound_name: String, volume_db_offset: float = 0.0, pitch_jitter: float = 0.05, min_interval_ms: int = 45) -> void:
+	_ensure_stream(sound_name)
 	if not streams.has(sound_name):
 		return
 	var now: int = Time.get_ticks_msec()
@@ -35,19 +64,6 @@ func play(sound_name: String, volume_db_offset: float = 0.0, pitch_jitter: float
 	p.volume_db = -6.0 + volume_db_offset
 	p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter) if pitch_jitter > 0.0 else 1.0
 	p.play()
-
-func _build_all_streams() -> void:
-	streams["shoot_sniper"] = _gen_sweep(0.10, 980.0, 240.0, 0.25, 0.65)
-	streams["shoot_cannon"] = _gen_sweep(0.19, 190.0, 46.0, 0.45, 0.85)
-	streams["hit"] = _gen_sweep(0.075, 290.0, 95.0, 0.30, 0.55)
-	streams["explosion"] = _gen_explosion(0.36)
-	streams["pickup"] = _gen_arpeggio([784.0, 1174.66], 0.11, 0.65)
-	streams["build"] = _gen_arpeggio([440.0, 659.25], 0.065, 0.55)
-	streams["ui_click"] = _gen_arpeggio([680.0, 1020.0], 0.04, 0.45)
-	streams["demolish"] = _gen_sweep(0.14, 520.0, 190.0, 0.15, 0.50)
-	streams["heal"] = _gen_arpeggio([659.25, 880.0], 0.09, 0.40)
-	streams["wave_start"] = _gen_horn(0.55)
-	streams["victory"] = _gen_arpeggio([523.25, 659.25, 783.99, 1046.5], 0.11, 0.65)
 
 func _make_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
